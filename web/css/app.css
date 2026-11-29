@@ -594,3 +594,8 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 /* Erklärung des gewählten Begriffs nur ohne Hover */
 .gd-def { display: none; font-size: .8rem; color: var(--muted); }
 @media (hover: none) { .gd-def { display: block; } }
+.gd-nav { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; font-size: .85rem; }
+.sc-vocab { display: grid; gap: .3rem; }
+.sc-vrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.sc-vname { font-size: .78rem; color: var(--muted); min-width: 100%; }
+.sc-chip.sub { font-size: .8rem; border-style: dashed; }

@@ -22,7 +22,7 @@ export const conceptsOf = facet => (vocab ? vocab.concepts.filter(c => c.facet =
 export const topConcepts = facet => conceptsOf(facet).filter(c => !c.broader);
 export const narrower = id => (vocab ? vocab.concepts.filter(c => c.broader === id) : []);
 // Begriff selbst oder einer seiner Oberbegriffe
-function within(id, ancestor) {
+export function within(id, ancestor) {
   for (let c = concept(id); c; c = c.broader ? concept(c.broader) : null) if (c.id === ancestor) return true;
   return false;
 }
@@ -124,6 +124,27 @@ export function gameProfile() {
   }
   const profile = min >= 0 && min < PROFILES.length ? PROFILES[min] : null;
   return { goals: goals.length, described, counts, profile, profileLabel: profile ? label(profile) : null };
+}
+
+// ===== Tore der Reihe nach beschreiben =====
+// Ist das Tor für dieses Profil fertig beschrieben?
+export function isDone(e, profile, sits, goals) {
+  const r = reachedProfile(descriptionOf(e, sits, goals));
+  return r != null && PROFILES.indexOf(r) >= PROFILES.indexOf(profile);
+}
+// Nächstes noch offenes Tor nach afterId (ringsum), sonst null; afterId null = von vorn
+export function nextOpenGoal(afterId, profile) {
+  if (!vocab) return null;
+  const goals = describableGoals(), sits = goalSituations();
+  const i = goals.findIndex(g => g.event_id === afterId);
+  const order = [...goals.slice(i + 1), ...goals.slice(0, i + 1)];
+  return order.find(g => g.event_id !== afterId && !isDone(g, profile, sits, goals)) || null;
+}
+// Stand für die Navigation: Position des Tors, Zahl der offenen Tore
+export function goalNav(id, profile) {
+  const goals = describableGoals(), sits = goalSituations();
+  return { index: goals.findIndex(g => g.event_id === id), total: goals.length, open: goals.filter(g => !isDone(g, profile, sits, goals)).length,
+    prev: goals[goals.findIndex(g => g.event_id === id) - 1] || null, next: goals[goals.findIndex(g => g.event_id === id) + 1] || null };
 }
 
 // ===== Bearbeiten =====

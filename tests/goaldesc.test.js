@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { VOCAB_URL } from '../web/js/vocab.js';
 import {
-  setVocabulary, derivedOf, descriptionOf, reachedProfile, openQuestions, gameProfile, setAnswer, setRaw, clearDescription, exportLabels, describableGoals
+  setVocabulary, nextOpenGoal, goalNav, derivedOf, descriptionOf, reachedProfile, openQuestions, gameProfile, setAnswer, setRaw, clearDescription, exportLabels, describableGoals
 } from '../web/js/goaldesc.js';
 import { computeProgress } from '../web/js/progress.js';
 import { buildClips } from '../web/js/export.js';
 import { buildTagFile, applyTagFile } from '../web/js/storage.js';
 import { buildSharePayload, applySharePayload } from '../web/js/share.js';
 import { state } from '../web/js/state.js';
+import { collectScenes, matchesVocab, countVocab } from '../web/js/scenes.js';
 import { setup, ev, miniGame } from './helpers.js';
 
 setVocabulary(JSON.parse(readFileSync(new URL(`../web/${VOCAB_URL}`, import.meta.url), 'utf8')));
@@ -146,4 +147,39 @@ test('Speichern: Tag-Datei und Teilen-Link tragen die Beschreibungen', () => {
   setup();
   applySharePayload(payload);
   assert.equal(state.goalDesc[1].pass, 'fb:pass.royal_road');
+});
+
+test('Der Reihe nach: nächstes offenes Tor ringsum, Navigation zählt offene', () => {
+  setup();
+  assert.equal(nextOpenGoal(null, 'basic').event_id, 1);
+  basic(1); basic(3);
+  assert.equal(nextOpenGoal(1, 'basic').event_id, 2);
+  assert.equal(nextOpenGoal(2, 'basic').event_id, 5); // 3 ist schon beschrieben
+  assert.equal(nextOpenGoal(12, 'basic').event_id, 2); // ringsum
+  const n = goalNav(3, 'basic');
+  assert.deepEqual([n.index, n.total, n.open, n.prev.event_id, n.next.event_id], [2, 9, 7, 2, 5]);
+  for (const e of describableGoals()) if (![1, 3].includes(e.event_id)) basic(e.event_id); // nochmal antippen würde abwählen
+  assert.equal(nextOpenGoal(1, 'basic'), null);
+  assert.equal(nextOpenGoal(1, 'extended').event_id, 2);
+});
+
+test('Szenen: Filter nach Torbeschreibung, Oberbegriff trifft Unterbegriffe, Fragen verknüpft mit „und“', () => {
+  setup();
+  state.periods = { 1: { start: 300, end: 1900 }, 2: { start: 2500, end: 4100 }, 3: { start: 4700, end: 6300 } };
+  setAnswer(1, 'origin', 'fb:origin.transition.counter');
+  setAnswer(2, 'origin', 'fb:origin.organised');
+  setAnswer(2, 'shot', 'fb:shot.slap');
+  setAnswer(3, 'origin', 'fb:origin.transition');
+  const goals = collectScenes('home').filter(s => s.kind === 'goal');
+  const pick = sel => goals.filter(s => matchesVocab(s, new Set(sel))).map(s => s.eventId);
+  assert.deepEqual(pick(['fb:origin.transition']), [1, 3]);
+  assert.deepEqual(pick(['fb:origin.transition.counter']), [1]);
+  assert.deepEqual(pick(['fb:origin.transition', 'fb:origin.organised']), [1, 2, 3]);
+  assert.deepEqual(pick(['fb:origin.organised', 'fb:shot.slap']), [2]);
+  assert.deepEqual(pick(['fb:origin.transition', 'fb:shot.slap']), []);
+  assert.deepEqual(pick(['fb:context.game_winning']), [12]); // abgeleitet, auch ohne Beschreibung
+  const n = countVocab(goals);
+  assert.equal(n['fb:origin.transition'], 2);
+  assert.equal(n['fb:origin.transition.counter'], 1);
+  assert.equal(matchesVocab({ kind: 'penalty', vocab: [] }, new Set(['fb:origin.transition'])), false);
 });

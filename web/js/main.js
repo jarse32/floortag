@@ -21,7 +21,7 @@ import { installShortcuts, gameShortcuts } from './shortcuts.js';
 import { loadVocabulary } from './vocab.js';
 import { installTooltips } from './tooltip.js';
 installTooltips();
-import { setVocabulary, setAnswer, setRaw, clearDescription, PROFILES } from './goaldesc.js';
+import { setVocabulary, setAnswer, setRaw, clearDescription, PROFILES, nextOpenGoal, getVocabulary } from './goaldesc.js';
 
 // Zustand geändert: speichern und neu zeichnen
 function commit() {
@@ -61,7 +61,28 @@ initMode();
 renderAll();
 // Torbeschreibung: Profil merkt sich der Browser, das Vokabular kommt aus der festen Kopie in vocab/
 try { const p = localStorage.getItem('floortag:vocab-profile'); if (PROFILES.includes(p)) ui.vocabProfile = p; } catch (e) { /* ignorieren */ }
-loadVocabulary().then(v => { setVocabulary(v); renderAll(); }).catch(() => { /* ohne Vokabular keine Torbeschreibung */ });
+loadVocabulary().then(v => { setVocabulary(v); renderAll(); openGoalFromUrl(); }).catch(() => { /* ohne Vokabular keine Torbeschreibung */ });
+// Tor zum Beschreiben auswählen: Szene ab Vorlauf abspielen, Zeile in den Blick
+function describeGoal(ev) {
+  if (!ev) return;
+  selectEvent(ev, false);
+  const t = timeOf(ev);
+  if (t != null && yt.isReady()) { yt.seek(t - state.leadIn); yt.play(); }
+}
+function nextOpenGoalStep() {
+  const ev = nextOpenGoal(ui.selectedId, ui.vocabProfile);
+  if (ev) describeGoal(ev);
+  else showToast(`Alle Tore sind für ${{ basic: 'Basis', extended: 'Erweitert', detailed: 'Detail' }[ui.vocabProfile]} beschrieben.`);
+}
+// ?tor=offen (aus der Übersicht): erstes offenes Tor auswählen, sobald Spiel und Vokabular da sind
+function openGoalFromUrl() {
+  if (!ui.openGoal || !state.game || !getVocabulary()) return;
+  ui.openGoal = false;
+  const url = new URL(location.href); url.searchParams.delete('tor'); history.replaceState(null, '', url);
+  const ev = nextOpenGoal(null, ui.vocabProfile);
+  if (ev) { ui.selectedId = ev.event_id; renderAll(); showRow(ev.event_id); }
+  else showToast('Alle Tore dieses Spiels sind schon beschrieben.');
+}
 
 // Ereignis auswählen. Ansehen: Szene ab Vorlauf abspielen. Sync/Analyse: zur Szene springen und
 // die vorherige Stelle merken, damit man das Ereignis dort setzen kann („Dort setzen“).
@@ -289,8 +310,9 @@ function loadGame(data) {
   else if (source === 'own') showToast('Im Saisonmanager steht kein YouTube-Link. Geladen ist das Video aus deinem Stand.');
   if (!id && !ui.shared) videoFromPublished(state.game.id);
   // Beim ersten Spiel in diesem Modus die Anleitung zeigen
-  if (!introSeen(ui.mode) && !ui.scene) openHelp(ui.mode);
+  if (!introSeen(ui.mode) && !ui.scene && !ui.openGoal) openHelp(ui.mode);
   applyScene();
+  openGoalFromUrl();
 }
 
 // Kein YouTube-Link und kein eigener Stand: Video eines veröffentlichten Syncs zu diesem Spiel suchen
@@ -364,6 +386,7 @@ async function loadById(id) {
     loadGame(data);
     showLoadError('');
     url.searchParams.set('spiel', id);
+    url.searchParams.delete('tor'); // „erstes offenes Tor“ merkt sich ui.openGoal
     history.replaceState(null, '', url);
   } catch (e) {
     showLoadError(e.message);
@@ -536,6 +559,12 @@ $('#events').addEventListener('click', e => {
   if (gd) {
     setAnswer(Number(gd.closest('[data-row]').dataset.row), gd.dataset.gd, gd.dataset.gdv || null);
     commitTags();
+    return;
+  }
+  const nav = e.target.closest('[data-gd-nav]');
+  if (nav) {
+    if (nav.dataset.gdNav === 'open') nextOpenGoalStep();
+    else describeGoal(findEvent(Number(nav.dataset.gdNav)));
     return;
   }
   const gp = e.target.closest('[data-gd-profile]');
@@ -790,6 +819,7 @@ document.addEventListener('keydown', e => {
     const tag = findTag(ui.tagId), outcome = tag && (codeOf(tag.code).outcomes || [])[['q', 'w', 'e'].indexOf(k)];
     if (outcome) { updateTag(tag.id, { outcome: outcome[0] }); commitTags(); }
   }
+  else if (k === 'g' && ui.mode === 'analysis') nextOpenGoalStep();
   else if (k === 't') { ui.tagTeam = ui.tagTeam === 'home' ? 'guest' : 'home'; renderAll(); }
   else if ((ui.shootout || inShootout(yt.now())) && (k === 'v' || k === 'x')) createTag('penalty_shot', k === 'v' ? 'goal' : 'miss');
   else if (k === 'escape' && ui.tagId) { ui.tagId = null; renderAll(); }
@@ -819,6 +849,7 @@ if (location.hash.startsWith(SHARE_PREFIX)) {
 } else {
   ui.scene = parseScene(location.search);
   ui.urlVideo = parseVideoParam(location.search);
+  ui.openGoal = new URLSearchParams(location.search).get('tor') === 'offen' && ui.mode === 'analysis';
   const startId = extractGameId(new URLSearchParams(location.search).get('spiel'));
   if (startId) { $('#idInput').value = startId; loadById(startId); }
 }

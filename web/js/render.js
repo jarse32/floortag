@@ -11,7 +11,7 @@ import { CATALOG, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, sh
 import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
 import { lineupOf, forcedPlayers, fieldPlayers } from './lineups.js';
-import { getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
+import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
 import { getToken, describeChange } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
@@ -488,11 +488,23 @@ function goalDescHtml(e, situations) {
     <div class="gd-head"><strong>Tor beschreiben</strong>
       <div class="segbtns gd-profiles" role="group" aria-label="Profil">${PROFILES.map(p => `<button data-gd-profile="${p}" aria-pressed="${p === profile}" ${tipOf(vocab.profiles.find(x => x.id === p), `Profil ${vlabel(p)}`)}>${esc(vlabel(p))}</button>`).join('')}</div>
       ${reached ? `<span class="badge gd-badge">${esc(vlabel(reached))} erreicht</span>` : ''}</div>
+    ${navHtml(id, profile)}
     <span class="hint">${derivedLine} (aus den Daten). ${status}</span>
     ${rows}
     ${raws ? `<div class="gd-raws">${raws}</div>` : ''}
     ${Object.keys(own).length ? '<button class="btn small quiet" data-gd-clear>Beschreibung löschen</button>' : ''}
     <span class="hint">Begriffe aus dem <a href="https://jarse32.github.io/Open-Floorball-Vocabulary/?lang=de" target="_blank" rel="noopener">Open Floorball Vocabulary</a> ${esc(vocab.version)}. Fährst du mit der Maus über einen Begriff oder eine Frage, siehst du die Definition.</span>
+  </div>`;
+}
+
+// Navigation durch die Tore: voriges/nächstes Tor und nächstes noch offenes (Taste G)
+function navHtml(id, profile) {
+  const n = goalNav(id, profile);
+  return `<div class="gd-nav">
+    <button class="btn small ghost" data-gd-nav="${n.prev ? n.prev.event_id : ''}" ${n.prev ? '' : 'disabled'} aria-label="Voriges Tor">‹</button>
+    <span>Tor ${n.index + 1} von ${n.total} · ${n.open ? `${n.open} noch offen für ${esc(vlabel(profile))}` : `alle für ${esc(vlabel(profile))} beschrieben ✓`}</span>
+    <button class="btn small ghost" data-gd-nav="${n.next ? n.next.event_id : ''}" ${n.next ? '' : 'disabled'} aria-label="Nächstes Tor">›</button>
+    ${n.open ? '<button class="btn small" data-gd-nav="open" data-kbd="G">Nächstes offenes Tor</button>' : ''}
   </div>`;
 }
 

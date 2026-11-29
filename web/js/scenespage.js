@@ -3,7 +3,11 @@
 // Es wird nichts gespeichert außer der zuletzt gewählten Liga und dem Team.
 import { state } from './state.js';
 import { fmt, esc } from './format.js';
-import { SCENE_GROUPS, PERSON_ROLES, catLabel, collectScenes, countByCat, loadGameState, sideOf, teamsOf, hasSyncData, playersOf, matchesPlayer } from './scenes.js';
+import { SCENE_GROUPS, PERSON_ROLES, catLabel, collectScenes, countByCat, loadGameState, sideOf, teamsOf, hasSyncData, playersOf, matchesPlayer, matchesVocab, countVocab, VOCAB_FILTER_FACETS } from './scenes.js';
+import { loadVocabulary } from './vocab.js';
+import { installTooltips } from './tooltip.js';
+installTooltips();
+import { setVocabulary, getVocabulary, label as vlabel, conceptsOf } from './goaldesc.js';
 import { fetchIndex, fetchPublished } from './publish.js';
 import { ppGaps } from './ppstart.js';
 import { sceneUrl, gameUrl, canShareNative } from './scenelink.js';
@@ -23,6 +27,7 @@ const PREFS = 'floortag:scenes';
 const view = {
   leagues: [], schedule: null, team: null, games: [], scenes: [], run: 0,
   filter: new Set(['goal']), gameFilter: 'all', tab: 'scenes',
+  vfilter: new Set(), // Torbeschreibung: gewählte Begriffe des Vokabulars (z. B. fb:origin.transition)
   player: null, roles: new Set(['goal', 'assist']), // Spielerauswahl: Kennung (player_id) und Rollen
   current: null, playAll: false, pending: null, rate: 1, ppGap: null,
   loop: false, shuffle: false, rank: new Map(), // Dauerschleife, zufällige Reihenfolge (Zufallszahl pro Szene)
@@ -73,6 +78,7 @@ function updateUrl() {
   if (view.team) url.searchParams.set('team', view.team);
   if (view.filter.size) url.searchParams.set('filter', [...view.filter].join(','));
   if (view.player != null) { url.searchParams.set('spieler', view.player); url.searchParams.set('rolle', [...view.roles].join(',')); }
+  if (view.vfilter.size) url.searchParams.set('tb', [...view.vfilter].map(id => id.replace(/^fb:/, '')).join(','));
   history.replaceState(null, '', url);
 }
 
@@ -240,9 +246,16 @@ const date = d => (d ? new Date(`${d}T12:00`).toLocaleDateString('de-DE', { week
 const sceneKey = s => `${s.gameId}:${s.video}:${s.start}:${s.code}`;
 // Szenen des gewählten Spielers (ohne Auswahl alle); Kategorien grenzen weiter ein, ohne Kategorie gilt beim Spieler alles
 const byPlayer = () => view.scenes.filter(s => matchesPlayer(s, view.player, view.roles));
+// Grundmenge vor der Torbeschreibung: Kategorien, ohne Kategorie beim Spieler alles, nur mit Torbeschreibung alle Tore und Gegentore
+function byCategory() {
+  const list = byPlayer();
+  if (view.filter.size) return list.filter(s => s.cats.some(c => view.filter.has(c)));
+  if (view.player != null) return list;
+  return view.vfilter.size ? list.filter(s => s.kind === 'goal') : [];
+}
 function filtered() {
-  let list = byPlayer();
-  if (view.player == null || view.filter.size) list = list.filter(s => s.cats.some(c => view.filter.has(c)));
+  let list = byCategory();
+  if (view.vfilter.size) list = list.filter(s => matchesVocab(s, view.vfilter));
   if (!view.shuffle) return list;
   const r = s => { const k = sceneKey(s); if (!view.rank.has(k)) view.rank.set(k, Math.random()); return view.rank.get(k); };
   return list.slice().sort((a, b) => r(a) - r(b));
@@ -286,13 +299,29 @@ function renderFilters() {
   const tagCats = Object.keys(n).filter(k => k.startsWith('tag:')).sort((a, b) => catLabel(a).localeCompare(catLabel(b), 'de'));
   $('#filters').innerHTML = SCENE_GROUPS.map(g => `<div class="sc-group"><span class="sc-gtitle">${esc(g.title)}</span>${g.cats.map(([k]) => chip(k)).join('')}</div>`).join('') +
     `<div class="sc-group"><span class="sc-gtitle">Eigene Tags</span>${tagCats.length ? tagCats.map(chip).join('') : '<span class="note">Nur aus Spielen, die du in diesem Browser getaggt hast.</span>'}</div>` +
-    (view.filter.size ? '<button class="btn small quiet sc-clear" data-clear>Auswahl aufheben</button>' : '');
+    vocabFiltersHtml() +
+    (view.filter.size || view.vfilter.size ? '<button class="btn small quiet sc-clear" data-clear>Auswahl aufheben</button>' : '');
+}
+// Torbeschreibung: Begriffe, die in den Toren der aktuellen Auswahl vorkommen, je Frage; Unterbegriffe eingerückt
+function vocabFiltersHtml() {
+  const vocab = getVocabulary();
+  if (!vocab) return '';
+  const base = view.filter.size || view.player != null ? byCategory() : byPlayer().filter(s => s.kind === 'goal');
+  const n = countVocab(base.filter(s => s.kind === 'goal'));
+  const described = base.some(s => (s.vocab || []).some(id => !/^fb:(context|strength)\./.test(id)));
+  const chip = c => `<button class="sc-chip${c.broader ? ' sub' : ''}" data-vc="${esc(c.id)}" aria-pressed="${view.vfilter.has(c.id)}" ${n[c.id] || view.vfilter.has(c.id) ? '' : 'disabled'} data-tip="${esc((c.definition || {}).de || '')}" data-tip-title="${esc(vlabel(c.id))}">${esc(vlabel(c.id))} <span>${n[c.id] || 0}</span></button>`;
+  const rows = VOCAB_FILTER_FACETS.map(f => {
+    const list = conceptsOf(f).filter(c => n[c.id] || view.vfilter.has(c.id));
+    return list.length ? `<div class="sc-vrow"><span class="sc-vname">${esc(vlabel(f))}</span>${list.map(chip).join('')}</div>` : '';
+  }).join('');
+  return `<div class="sc-group sc-vocab"><span class="sc-gtitle">Torbeschreibung</span>${rows}
+    ${described ? '' : '<span class="note">Entstehung, Vorlage, Schusstechnik usw. gibt es nur für Tore, die du in diesem Browser beschrieben hast (Spielansicht, Modus Analyse, „Tor beschreiben“).</span>'}</div>`;
 }
 
 function sceneText(s) {
   const l = Object.fromEntries(s.labels);
   const where = [l.Abschnitt, l.Spielzeit].filter(Boolean).join(' · ');
-  const detail = ['Spielstand', 'Spieler', 'Vorlage', 'Ergebnis', 'Ort', 'Stärke', 'Spielsituation', 'Kommentar']
+  const detail = ['Spielstand', 'Spieler', 'Vorlage', 'Ergebnis', 'Ort', 'Stärke', 'Spielsituation', 'Entstehung', 'Kommentar']
     .filter(k => l[k]).map(k => (k === 'Vorlage' ? `Vorlage ${l[k]}` : l[k])).join(' · ');
   return { where, detail };
 }
@@ -305,7 +334,7 @@ function renderScenes(list) {
     el.innerHTML = `<li class="ov-empty">${view.games.some(g => g.source) ? 'Szenen werden geladen …' : 'Für dieses Team gibt es noch kein Spiel mit Sync. Unter „Spiele“ siehst du, welche Spiele noch fehlen.'}</li>`;
     return;
   }
-  if (!view.filter.size && view.player == null) { el.innerHTML = '<li class="ov-empty">Wähl oben mindestens eine Kategorie oder einen Spieler.</li>'; return; }
+  if (!view.filter.size && view.player == null && !view.vfilter.size) { el.innerHTML = '<li class="ov-empty">Wähl oben mindestens eine Kategorie, einen Spieler oder einen Begriff der Torbeschreibung.</li>'; return; }
   if (view.player != null && !view.roles.size) { el.innerHTML = '<li class="ov-empty">Wähl beim Spieler mindestens eine Rolle: Tore, Vorlagen oder Strafen.</li>'; return; }
   if (!list.length) { el.innerHTML = `<li class="ov-empty">Keine Szenen in dieser Auswahl.${view.player != null && view.filter.size ? ' Mit „Auswahl aufheben“ siehst du alle Szenen des Spielers.' : ''}</li>`; return; }
   const linkLabel = canShareNative() ? 'Szene teilen' : 'Link zur Szene kopieren';
@@ -691,9 +720,10 @@ $('#teamForm').addEventListener('submit', e => e.preventDefault());
 
 document.querySelectorAll('[data-stab]').forEach(b => b.addEventListener('click', () => { view.tab = b.dataset.stab; render(); }));
 $('#filters').addEventListener('click', e => {
-  const b = e.target.closest('[data-cat]');
+  const b = e.target.closest('[data-cat]'), v = e.target.closest('[data-vc]');
   if (b) { const k = b.dataset.cat; view.filter.has(k) ? view.filter.delete(k) : view.filter.add(k); }
-  else if (e.target.closest('[data-clear]')) view.filter.clear();
+  else if (v) { const k = v.dataset.vc; view.vfilter.has(k) ? view.vfilter.delete(k) : view.vfilter.add(k); }
+  else if (e.target.closest('[data-clear]')) { view.filter.clear(); view.vfilter.clear(); }
   else return;
   view.playAll = false;
   savePrefs(); updateUrl(); render();
@@ -772,6 +802,10 @@ async function init() {
   if (pid && /^n?\d{1,9}$/.test(pid)) view.player = pid;
   const roles = (params.get('rolle') || '').split(',').filter(r => PERSON_ROLES.some(([k]) => k === r));
   if (roles.length) view.roles = new Set(roles);
+  const tb = (params.get('tb') || '').split(',').filter(x => /^[a-z_]+(\.[a-z0-9_]+)+$/.test(x));
+  if (tb.length) view.vfilter = new Set(tb.map(x => `fb:${x}`));
+  // Torbeschreibung braucht das Vokabular, bevor die Szenen gesammelt werden
+  try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Vokabular kein Filter nach Torbeschreibung */ }
   // Einzelspiel aus der Spielansicht bzw. einem Teilen-Link
   const single = params.get('spiel');
   if (single && /^\d{1,9}$/.test(single)) {

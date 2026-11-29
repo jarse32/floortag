@@ -8,6 +8,8 @@ import { STAGES } from './progress.js';
 import { esc, ago } from './format.js';
 import { fetchIndex, getToken } from './publish.js';
 import { gameUrl } from './scenelink.js';
+import { loadVocabulary } from './vocab.js';
+import { setVocabulary } from './goaldesc.js';
 import { groupByDay, defaultDay, dayRange } from './schedule.js';
 
 const $ = s => document.querySelector(s);
@@ -64,6 +66,22 @@ function stageBadge(stage, p = null) {
   return `<span class="ov-stage" title="${esc(title)}"><span class="ov-steps">${steps}</span>Stufe ${stage} · ${esc(STAGES[stage])}${prof}</span>`;
 }
 
+// „Tore beschreiben“: öffnet das Spiel im Modus Analyse beim ersten Tor, das für das gewählte Profil noch offen ist
+const PROFILE_NAMES = { basic: 'Basis', extended: 'Erweitert', detailed: 'Detail' };
+function vocabProfilePref() {
+  try { const p = localStorage.getItem('floortag:vocab-profile'); return PROFILE_NAMES[p] ? p : 'basic'; } catch (e) { return 'basic'; }
+}
+function describeButton(g, p) {
+  if (!p || p.stage < 1) return '';
+  const v = p.vocab, pref = vocabProfilePref();
+  if (v && !v.goals) return '';
+  const open = v ? v.goals - (v.counts[pref] || 0) : null;
+  if (open === 0) return '';
+  const href = `${gameUrl(g.gameId, g.video)}&modus=analyse&tor=offen`;
+  const title = `Tore nach dem Profil ${PROFILE_NAMES[pref]} beschreiben`;
+  return `<a class="btn small ghost" href="${esc(href)}" title="${esc(title)}">Tore beschreiben${open != null ? ` (${open} offen)` : ''}</a>`;
+}
+
 function progressDetails(p) {
   const parts = [];
   if (p.sync.started || p.sync.done) {
@@ -102,6 +120,7 @@ function renderMine(games) {
       </div>
       <div class="ov-actions">
         <a class="btn small" href="${gameUrl(g.gameId, g.video)}">Öffnen</a>
+        ${describeButton(g, m.progress)}
         ${m.leagueId ? `<button class="btn small ghost" data-open-league="${m.leagueId}">Liga ansehen</button>` : ''}
         <button class="btn small quiet" data-remove="${g.gameId}:${esc(g.video)}" aria-label="Spiel aus diesem Browser löschen">Löschen</button>
       </div>
@@ -285,6 +304,8 @@ async function init() {
   setTab(fromUrl || !games.length ? 'league' : 'mine');
   renderMine(games);
   loadLeagueList(games);
+  // Für nachberechnete Stände: Profil der Torbeschreibung braucht das Vokabular
+  try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Profil */ }
   if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
 
   document.querySelectorAll('[data-otab]').forEach(b => b.addEventListener('click', () => {

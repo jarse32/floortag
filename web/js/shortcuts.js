@@ -22,6 +22,7 @@ export function gameShortcuts(mode, catalog = []) {
       [k('Q', 'W', 'E'), 'Ergebnis des gewählten Tags, z. B. aufs Tor / daneben / geblockt'],
       [k('T'), 'Team wechseln'],
       [k('V', 'X'), 'im Penaltyschießen: Tor / kein Tor'],
+      [k('G'), 'nächstes Tor, das für das gewählte Profil noch nicht beschrieben ist'],
       [k('Entf'), 'gewählten Tag löschen'],
       [k('Esc'), 'Nachtrag schließen']
     ]

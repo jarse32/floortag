@@ -7,6 +7,7 @@ import { restore, applySyncFile } from './storage.js';
 import { buildClips } from './export.js';
 import { goalSituations } from './stats.js';
 import { applyLeagueLengths, leagueLengths } from './leagueinfo.js';
+import { getVocabulary, within } from './goaldesc.js';
 
 // Feste Kategorien aus Saisonmanager-Daten und „Torhüter raus“, jeweils aus Sicht des gewählten Teams
 export const SCENE_GROUPS = [
@@ -71,8 +72,38 @@ export function collectScenes(side) {
   const sits = goalSituations();
   return buildClips()
     .filter(c => c.kind !== 'period')
-    .map(c => ({ ...c, cats: classify(c, side, c.eventId != null ? sits[c.eventId] : null), people: peopleOf(c, side) }))
+    .map(c => ({ ...c, cats: classify(c, side, c.eventId != null ? sits[c.eventId] : null), people: peopleOf(c, side), vocab: vocabOf(c) }))
     .filter(c => c.cats.length);
+}
+
+// ===== Torbeschreibung (Open Floorball Vocabulary) =====
+// Begriffe eines Tor-Clips aus dem Label „Vokabular“ (eigene Beschreibung plus Abgeleitetes wie Spielkontext)
+export function vocabOf(clip) {
+  if (clip.kind !== 'goal') return [];
+  const l = (clip.labels || []).find(([g]) => g === 'Vokabular');
+  return l ? l[1].split(' ').filter(Boolean) : [];
+}
+// Fragen, nach denen die Szenen-Seite filtert (Spielstärke deckt schon Über-/Unterzahl ab)
+export const VOCAB_FILTER_FACETS = ['context', 'origin', 'setpiece', 'turnover', 'pass', 'shot', 'finish', 'zone', 'tag', 'cause'];
+const facetOfConcept = id => { const c = (getVocabulary() || { concepts: [] }).concepts.find(x => x.id === id); return c ? c.facet : null; };
+// Passt eine Szene zur Auswahl? Innerhalb einer Frage reicht ein Begriff (oder ein Unterbegriff), zwischen Fragen müssen alle passen
+export function matchesVocab(scene, selected) {
+  if (!selected || !selected.size) return true;
+  if (scene.kind !== 'goal') return false;
+  const byFacet = new Map();
+  for (const id of selected) { const f = facetOfConcept(id); byFacet.set(f, [...(byFacet.get(f) || []), id]); }
+  return [...byFacet.values()].every(ids => ids.some(sel => (scene.vocab || []).some(v => within(v, sel))));
+}
+// Anzahl Szenen je Begriff, Oberbegriffe zählen ihre Unterbegriffe mit
+export function countVocab(scenes) {
+  const vocab = getVocabulary(), n = {};
+  if (!vocab) return n;
+  for (const s of scenes) {
+    const hit = new Set();
+    for (const v of s.vocab || []) for (let c = vocab.concepts.find(x => x.id === v); c; c = c.broader ? vocab.concepts.find(x => x.id === c.broader) : null) hit.add(c.id);
+    for (const id of hit) n[id] = (n[id] || 0) + 1;
+  }
+  return n;
 }
 
 // Spieler über alle Szenen: [{ id, label, numbers, goal, assist, penalty }], Namen alphabetisch, ohne Namen nach Nummer dahinter.
