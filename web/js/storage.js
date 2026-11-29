@@ -93,7 +93,7 @@ export function pickVideo({ forced = null, choice = null, smId = null, own = [],
 
 // Liefert true, wenn es für dieses Spiel und Video einen eigenen Sync-Stand gab
 export function restore() {
-  state.periods = {}; state.placed = {}; state.anchors = {}; state.missing = {}; state.gsFix = {}; state.ppStart = {}; state.tags = []; state.complete = {}; state.lineups = {};
+  state.periods = {}; state.placed = {}; state.anchors = {}; state.missing = {}; state.gsFix = {}; state.ppStart = {}; state.tags = []; state.complete = {}; state.lineups = {}; state.goalDesc = {};
   state.syncSource = null; state.lengthSource = null;
   let hadLocal = false;
   try {
@@ -107,6 +107,7 @@ export function restore() {
       state.tags = Array.isArray(d) ? d : d.tags || [];
       state.complete = Array.isArray(d) ? {} : d.complete || {};
       state.lineups = Array.isArray(d) ? {} : d.lineups || {};
+      state.goalDesc = Array.isArray(d) ? {} : d.goalDesc || {};
     }
   } catch (e) { /* ignorieren */ }
   return hadLocal;
@@ -136,14 +137,14 @@ export function sanitizeSettings() {
 function tagKey() { return `floortag-tags:${state.game && state.game.id}:${state.videoId || 'ohne-video'}`; }
 export function saveTags() {
   if (state.sharedView) return;
-  try { localStorage.setItem(tagKey(), JSON.stringify({ tags: state.tags, complete: state.complete, lineups: state.lineups })); } catch (e) { /* Speicher nicht verfügbar */ }
+  try { localStorage.setItem(tagKey(), JSON.stringify({ tags: state.tags, complete: state.complete, lineups: state.lineups, goalDesc: state.goalDesc })); } catch (e) { /* Speicher nicht verfügbar */ }
   saveMeta();
 }
 export function buildTagFile() {
   return {
     format: 'floortag-tags', version: 1, standard: TAG_STANDARD_VERSION, vocabulary: VOCAB_VERSION,
     game_id: state.game.id, video_id: state.videoId, created: new Date().toISOString(),
-    tags: state.tags, complete: state.complete, lineups: state.lineups
+    tags: state.tags, complete: state.complete, lineups: state.lineups, goal_descriptions: state.goalDesc
   };
 }
 export function tagFileName() {
@@ -159,6 +160,7 @@ export function applyTagFile(d) {
     .sort((a, b) => a.v - b.v);
   state.complete = d.complete || {};
   state.lineups = d.lineups || {};
+  state.goalDesc = d.goal_descriptions || {};
   return { loaded: state.tags.length, skipped: (d.tags || []).length - state.tags.length };
 }
 

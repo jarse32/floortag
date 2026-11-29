@@ -27,6 +27,7 @@ export const state = {
   tags: [],            // eigene Tags (Analyse-Ebene), getrennt vom Sync gespeichert, siehe tags.js
   complete: {},        // { 1: { home: true, guest: false } } Schüsse vollständig erfasst, gehört zur Tag-Ebene
   lineups: {},         // { event_id: { home: [nr], guest: [nr] } } auf dem Feld bei Toren, gehört zur Tag-Ebene
+  goalDesc: {},        // { event_id: { origin: 'fb:…', tag: [...], raw: {…} } } Torbeschreibung nach dem Vokabular, Tag-Ebene, siehe goaldesc.js
   sharedView: false,   // geteilte Ansicht aus einem Link: nur ansehen, nichts im Browser speichern
   syncSource: null,    // { version, edited } Bezug zur veröffentlichten Version, siehe publish.js
   lengthSource: null   // Herkunft von Drittellänge/Verlängerung: 'league' | 'manual' | null, siehe leagueinfo.js
@@ -35,6 +36,7 @@ export const state = {
 // Zustand der Oberfläche, wird nicht gespeichert
 export const ui = {
   selectedId: null,
+  vocabProfile: 'basic', // Profil beim Beschreiben von Toren (basic | extended | detailed), merkt sich der Browser (floortag:vocab-profile)
   urlVideo: null,      // Video aus ?video= (ohne Szenenzeit), gilt nur für das erste geladene Spiel
   scene: null,         // { t, video, event } aus einem geöffneten Szenen-Link, bis der Player dorthin gesprungen ist
   outOfOrder: null,    // { id, v, g } Ereignis sollte außerhalb der Reihenfolge liegen: Korrektur der Spielzeit anbieten

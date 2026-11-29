@@ -2,11 +2,12 @@
 // 0 · Video: noch nichts gesetzt
 // 1 · Sync: Saisonmanager-Ereignisse werden im Video verortet (fertig, wenn alle Drittel markiert
 //     und alle Ereignisse gesetzt oder als „nicht im Video“ markiert sind)
-// 2 · Tags: eigene Tags vorhanden
+// 2 · Tags: eigene Tags oder Torbeschreibungen vorhanden; dazu das erreichte Vokabular-Profil (Basis · Erweitert · Detail)
 // 3 · Vollständig analysiert: Schüsse aller Drittel vollständig erfasst und Aufstellung bei allen zählenden Toren
 import { state } from './state.js';
 import { events, periodList } from './game.js';
 import { computeStats, isComplete } from './stats.js';
+import { gameProfile } from './goaldesc.js';
 
 export const STAGES = ['Video', 'Sync', 'Tags', 'Vollständig analysiert'];
 
@@ -22,14 +23,17 @@ export function computeProgress() {
   const tags = (state.tags || []).filter(t => t.code !== 'goalie').length;
   const st = computeStats('all');
   const fullyAnalysed = tags > 0 && isComplete('home', 'all') && isComplete('guest', 'all') && st.pmCovered === st.pmGoals;
-  const stage = fullyAnalysed ? 3 : tags > 0 ? 2 : syncStarted ? 1 : 0;
+  const described = Object.keys(state.goalDesc || {}).length;
+  const stage = fullyAnalysed ? 3 : tags > 0 || described > 0 ? 2 : syncStarted ? 1 : 0;
   return {
     stage,
     sync: { done, total: evs.length, periodsSet, periodsTotal: periods.length, started: syncStarted, complete: syncComplete },
     tags,
     shotsComplete: isComplete('home', 'all') && isComplete('guest', 'all'),
     lineups: { covered: st.pmCovered, total: st.pmGoals },
-    fullyAnalysed
+    fullyAnalysed,
+    // Torbeschreibung nach dem Vokabular: { goals, described, counts: { basic, … }, profile } (null ohne geladenes Vokabular)
+    vocab: gameProfile()
   };
 }
 

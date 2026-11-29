@@ -18,6 +18,8 @@ import { toggleLineupPlayer } from './lineups.js';
 import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } from './scenelink.js';
 import { ppStartOf, setPpStart } from './ppstart.js';
 import { installShortcuts, gameShortcuts } from './shortcuts.js';
+import { loadVocabulary } from './vocab.js';
+import { setVocabulary, setAnswer, setRaw, clearDescription, PROFILES } from './goaldesc.js';
 
 // Zustand geändert: speichern und neu zeichnen
 function commit() {
@@ -55,6 +57,9 @@ document.querySelectorAll('.modes [data-mode]').forEach(b => b.addEventListener(
 }));
 initMode();
 renderAll();
+// Torbeschreibung: Profil merkt sich der Browser, das Vokabular kommt aus der festen Kopie in vocab/
+try { const p = localStorage.getItem('floortag:vocab-profile'); if (PROFILES.includes(p)) ui.vocabProfile = p; } catch (e) { /* ignorieren */ }
+loadVocabulary().then(v => { setVocabulary(v); renderAll(); }).catch(() => { /* ohne Vokabular keine Torbeschreibung */ });
 
 // Ereignis auswählen. Ansehen: Szene ab Vorlauf abspielen. Sync/Analyse: zur Szene springen und
 // die vorherige Stelle merken, damit man das Ereignis dort setzen kann („Dort setzen“).
@@ -524,6 +529,25 @@ function handleEventAction(e) {
   }
 }
 $('#events').addEventListener('click', e => {
+  // Tor beschreiben: Begriff wählen, Profil wechseln, Beschreibung löschen
+  const gd = e.target.closest('[data-gd]');
+  if (gd) {
+    setAnswer(Number(gd.closest('[data-row]').dataset.row), gd.dataset.gd, gd.dataset.gdv || null);
+    commitTags();
+    return;
+  }
+  const gp = e.target.closest('[data-gd-profile]');
+  if (gp) {
+    ui.vocabProfile = gp.dataset.gdProfile;
+    try { localStorage.setItem('floortag:vocab-profile', ui.vocabProfile); } catch (err) { /* ignorieren */ }
+    renderAll();
+    return;
+  }
+  if (e.target.closest('[data-gd-clear]')) {
+    const id = Number(e.target.closest('[data-row]').dataset.row);
+    if (confirm('Die Beschreibung dieses Tors löschen?')) { clearDescription(id); commitTags(); }
+    return;
+  }
   // Aufstellung bei einem Tor
   const chip = e.target.closest('[data-lineup]');
   if (chip) {
@@ -533,6 +557,10 @@ $('#events').addEventListener('click', e => {
     return;
   }
   handleEventAction(e);
+});
+$('#events').addEventListener('change', e => {
+  const raw = e.target.closest('[data-gd-raw]');
+  if (raw) { setRaw(Number(raw.closest('[data-row]').dataset.row), raw.dataset.gdRaw, raw.value); commitTags(); }
 });
 $('#strip').addEventListener('click', e => {
   if (e.target.closest('[data-act]')) { handleEventAction(e); return; }

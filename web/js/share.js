@@ -36,7 +36,7 @@ export function buildSharePayload() {
     v: 1, g: state.game.id, vid: state.videoId,
     s: { periods: state.periods, placed: state.placed, anchors: state.anchors, missing: state.missing, gsFix: state.gsFix, ppStart: state.ppStart, ...settings },
     t: state.tags.map(packTag),
-    c: state.complete, l: state.lineups
+    c: state.complete, l: state.lineups, d: state.goalDesc
   };
 }
 
@@ -50,6 +50,7 @@ export function applySharePayload(p) {
   state.tags = (p.t || []).filter(x => codeOf(x.c)).map(unpackTag).sort((a, b) => a.v - b.v);
   state.complete = p.c || {};
   state.lineups = p.l || {};
+  state.goalDesc = p.d || {};
   state.hideYouth = true;
 }
 

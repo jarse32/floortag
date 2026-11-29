@@ -1,0 +1,149 @@
+// Tests für „Tor beschreiben“ nach dem Open Floorball Vocabulary (Profile Basis · Erweitert · Detail)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { VOCAB_URL } from '../web/js/vocab.js';
+import {
+  setVocabulary, derivedOf, descriptionOf, reachedProfile, openQuestions, gameProfile, setAnswer, setRaw, clearDescription, exportLabels, describableGoals
+} from '../web/js/goaldesc.js';
+import { computeProgress } from '../web/js/progress.js';
+import { buildClips } from '../web/js/export.js';
+import { buildTagFile, applyTagFile } from '../web/js/storage.js';
+import { buildSharePayload, applySharePayload } from '../web/js/share.js';
+import { state } from '../web/js/state.js';
+import { setup, ev, miniGame } from './helpers.js';
+
+setVocabulary(JSON.parse(readFileSync(new URL(`../web/${VOCAB_URL}`, import.meta.url), 'utf8')));
+const desc = id => descriptionOf(ev(id));
+const label = (c, g) => Object.fromEntries(c.labels)[g];
+// Basis: Entstehung, letzte Vorlage, Schusstechnik (oberste Ebene)
+const basic = id => { setAnswer(id, 'origin', 'fb:origin.organised'); setAnswer(id, 'pass', 'fb:pass.royal_road'); setAnswer(id, 'shot', 'fb:shot.wrist'); };
+
+test('Abgeleitet: Spielkontext aus dem Spielstand, Siegtor geht vor', () => {
+  setup();
+  const ctx = id => derivedOf(ev(id)).context;
+  assert.equal(ctx(1), 'fb:context.go_ahead');
+  assert.equal(ctx(2), 'fb:context.extend_lead');
+  assert.equal(ctx(3), 'fb:context.reduce_deficit');
+  assert.equal(ctx(8), 'fb:context.equalizer');
+  assert.equal(ctx(9), 'fb:context.go_ahead');
+  assert.equal(ctx(11), 'fb:context.equalizer');
+  assert.equal(ctx(12), 'fb:context.game_winning'); // 5:4, Heim bleibt danach vorn
+});
+
+test('Abgeleitet: Spielstärke nach Zahl der Feldspieler', () => {
+  setup();
+  assert.equal(derivedOf(ev(1)).strength, 'fb:strength.even.5v5');
+  assert.equal(derivedOf(ev(7)).strength, 'fb:strength.even.5v5'); // Strafe Heim 16:49 ist bei 18:51 schon abgelaufen
+  assert.equal(derivedOf(ev(11)).strength, 'fb:strength.sh.4v5'); // Strafe Heim 12:53, Tor Heim 13:35
+  assert.deepEqual(derivedOf(ev(1)).tag, []);
+});
+
+test('Abgeleitet: Penaltytor bringt Entstehung, Standard und Vorlage mit', () => {
+  setup(miniGame([
+    { event_id: 1, event_type: 'goal', event_team: 'home', period: 1, time: '5:00', home_goals: 1, guest_goals: 0, goal_type: 'penalty_shot' }
+  ]));
+  const d = derivedOf(ev(1));
+  assert.equal(d.origin, 'fb:origin.set_piece');
+  assert.equal(d.setpiece, 'fb:setpiece.penalty_shot');
+  assert.equal(d.pass, 'fb:pass.none');
+  setAnswer(1, 'shot', 'fb:shot.wrist');
+  assert.equal(reachedProfile(desc(1)), 'basic');
+});
+
+test('Profile: Basis braucht drei Antworten, Erweitert die genaueste Ebene und mehr', () => {
+  setup();
+  assert.equal(reachedProfile(desc(1)), null);
+  assert.deepEqual(openQuestions('basic', desc(1)).map(q => q.facet.id), ['origin', 'pass', 'shot']);
+  basic(1);
+  assert.equal(reachedProfile(desc(1)), 'basic');
+  // Erweitert: Entstehung und Schuss genauer, dazu Abschluss, Zone, Zusatzmerkmale, Fehlerursache
+  assert.deepEqual(openQuestions('extended', desc(1)).map(q => q.facet.id), ['origin', 'shot', 'finish', 'zone', 'tag', 'cause']);
+  setAnswer(1, 'origin', 'fb:origin.organised.direct');
+  setAnswer(1, 'shot', 'fb:shot.wrist.snap');
+  setAnswer(1, 'finish', 'fb:finish.one_timer');
+  setAnswer(1, 'zone', 'fb:zone.slot');
+  setAnswer(1, 'tag', null); // „Keine“
+  setAnswer(1, 'cause', 'fb:cause.marking');
+  assert.equal(reachedProfile(desc(1)), 'extended');
+  assert.deepEqual(openQuestions('detailed', desc(1)).map(q => q.facet.id), ['pressure']);
+  setAnswer(1, 'pressure', 'fb:pressure.low');
+  assert.equal(reachedProfile(desc(1)), 'detailed');
+});
+
+test('Profile: abhängige Fragen nur bei passender Entstehung, fallen beim Wechsel weg', () => {
+  setup();
+  setAnswer(1, 'origin', 'fb:origin.transition.counter');
+  assert.ok(openQuestions('extended', desc(1)).some(q => q.facet.id === 'turnover'));
+  assert.ok(!openQuestions('extended', desc(1)).some(q => q.facet.id === 'setpiece'));
+  setAnswer(1, 'turnover', 'fb:turnover.middle');
+  setAnswer(1, 'origin', 'fb:origin.set_piece');
+  assert.equal(state.goalDesc[1].turnover, undefined);
+  assert.ok(openQuestions('extended', desc(1)).some(q => q.facet.id === 'setpiece'));
+  // Nochmal antippen wählt ab; ohne Antworten verschwindet der Eintrag
+  setAnswer(1, 'origin', 'fb:origin.set_piece');
+  assert.equal(state.goalDesc[1], undefined);
+});
+
+test('Zusatzmerkmale: mehrere, „Keine“ und abgeleitetes leeres Tor', () => {
+  setup();
+  setAnswer(2, 'tag', 'fb:tag.screen');
+  setAnswer(2, 'tag', 'fb:tag.backhand');
+  assert.deepEqual(state.goalDesc[2].tag, ['fb:tag.screen', 'fb:tag.backhand']);
+  setAnswer(2, 'tag', 'fb:tag.screen');
+  assert.deepEqual(desc(2).tag, ['fb:tag.backhand']);
+  setAnswer(2, 'tag', null);
+  assert.deepEqual(state.goalDesc[2].tag, []);
+  assert.equal(desc(2).tagAnswered, true);
+});
+
+test('Rohfelder: Zahl setzen und wieder leeren, zählen nicht fürs Profil', () => {
+  setup();
+  setRaw(3, 'pass_count', '4');
+  assert.equal(state.goalDesc[3].raw.pass_count, 4);
+  setRaw(3, 'pass_count', '');
+  assert.equal(state.goalDesc[3], undefined);
+  basic(3);
+  clearDescription(3);
+  assert.equal(state.goalDesc[3], undefined);
+});
+
+test('Spiel: das schwächste Tor bestimmt das Profil, Fortschritt nennt es', () => {
+  setup();
+  const ids = describableGoals().map(e => e.event_id);
+  assert.equal(ids.length, 9);
+  assert.equal(gameProfile().profile, null);
+  for (const id of ids) basic(id);
+  const g = gameProfile();
+  assert.equal(g.profile, 'basic');
+  assert.deepEqual([g.goals, g.described, g.counts.basic, g.counts.extended], [9, 9, 9, 0]);
+  assert.equal(computeProgress().vocab.profile, 'basic');
+});
+
+test('Export: Facetten als Labels, Begriffe als „Vokabular“', () => {
+  setup({ ...JSON.parse(readFileSync(new URL('../fixtures/spiel_58668.json', import.meta.url), 'utf8')) });
+  state.periods[1] = { start: 300, end: 1900 };
+  basic(1);
+  setAnswer(1, 'cause', 'fb:cause.marking');
+  const clip = buildClips().find(c => c.code === 'Tor BAL' && label(c, 'Spielstand') === '1:0');
+  assert.equal(label(clip, 'Entstehung'), 'Organisierter Angriff');
+  assert.equal(label(clip, 'Letzte Vorlage'), 'Querpass durch den Slot');
+  assert.equal(label(clip, 'Schusstechnik'), 'Handgelenkschuss');
+  assert.equal(label(clip, 'Spielkontext'), 'Führungstreffer');
+  assert.equal(label(clip, 'Fehlerursache (Gegentor)'), 'Zuordnungsfehler');
+  assert.equal(label(clip, 'Profil'), 'Basis');
+  assert.equal(label(clip, 'Vokabular'), 'fb:strength.even.5v5 fb:context.go_ahead fb:origin.organised fb:pass.royal_road fb:shot.wrist fb:cause.marking');
+  assert.deepEqual(exportLabels(ev(4)), []); // Strafe
+});
+
+test('Speichern: Tag-Datei und Teilen-Link tragen die Beschreibungen', () => {
+  setup();
+  basic(1);
+  const file = buildTagFile(), payload = buildSharePayload();
+  setup();
+  applyTagFile(file);
+  assert.equal(state.goalDesc[1].shot, 'fb:shot.wrist');
+  setup();
+  applySharePayload(payload);
+  assert.equal(state.goalDesc[1].pass, 'fb:pass.royal_road');
+});

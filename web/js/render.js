@@ -11,6 +11,7 @@ import { CATALOG, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, sh
 import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
 import { lineupOf, forcedPlayers, fieldPlayers } from './lineups.js';
+import { getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
 import { getToken, describeChange } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
@@ -165,14 +166,14 @@ function renderEvents() {
         <span class="hint">Der Regler bleibt zwischen den benachbarten gesetzten Punkten.</span>` : '<span class="hint">Setze zuerst den Anpfiff des Abschnitts, dann wird die Position geschätzt.</span>'}
         ${ppHtml(e)}
         ${fixHtml(e)}
-        ${ui.mode === 'analysis' && e.event_type === 'goal' && Math.floor(e.period) <= 4 ? lineupHtml(e) : ''}
+        ${ui.mode === 'analysis' && e.event_type === 'goal' && Math.floor(e.period) <= 4 ? lineupHtml(e) + goalDescHtml(e, situations) : ''}
       </div>`;
     }
     else if (sel && t != null) tools = `<div class="ev-tools"><div class="row">${linkBtn(e.event_id)}</div></div>`;
     return `<li class="event ${e.event_team} ${sel ? 'sel' : ''}" data-row="${e.event_id}">
       <button class="ev-head" data-act="select" data-id="${e.event_id}" aria-expanded="${sel}">
         <span class="ev-gt">${esc(periodTitle(Math.floor(e.period), true))}<br>${isCorrected(e) ? `<span class="gt-fixed" title="Spielzeit korrigiert, laut Saisonmanager ${fmtGame(state.gs[e.event_id])}">${fmtGame(gameSec(e))}*</span>` : fmtGame(gameSec(e))}</span>
-        <span><span class="ev-title">${d.score ? `<span class="sc">${esc(d.score)}</span>` : ''}${esc(d.text)}</span>${situationLabels(situations[e.event_id]).map(l => ` <span class="badge ${badgeClass(l)}">${esc(l)}</span>`).join('')}
+        <span><span class="ev-title">${d.score ? `<span class="sc">${esc(d.score)}</span>` : ''}${esc(d.text)}</span>${situationLabels(situations[e.event_id]).map(l => ` <span class="badge ${badgeClass(l)}">${esc(l)}</span>`).join('')}${goalDescBadge(e, situations)}
           ${d.sub ? `<br><span class="ev-sub">${esc(d.sub)}</span>` : ''}</span>
         <span class="ev-vt ${status[1]}">${fmt(t)}<small>${status[0]}</small></span>
       </button>${tools}</li>`;
@@ -428,6 +429,66 @@ function renderStats() {
     ${plusMinusHtml(scope, names)}
     <div class="export-actions"><button id="copyStatsBtn" class="btn ghost">Als Tabelle kopieren</button></div>
     <p class="note">Tore, Strafen und Überzahl stammen aus dem Saisonmanager, alles Übrige aus deinen Tags. Die Fangquote erscheint erst, wenn die Schüsse des Gegners vollständig erfasst sind.</p>`;
+}
+
+// ===== Tor beschreiben (Open Floorball Vocabulary) =====
+// Kurzer Stand für die Kopfzeile eines Tors in der Analyse, z. B. „Basis ✓“
+export function goalDescBadge(e, situations) {
+  if (!getVocabulary() || ui.mode !== 'analysis' || e.event_type !== 'goal' || Math.floor(e.period) > 4) return '';
+  const r = reachedProfile(descriptionOf(e, situations));
+  return r ? ` <span class="badge gd-badge" title="Torbeschreibung: Profil ${esc(vlabel(r))} erreicht">${esc(vlabel(r))} ✓</span>` : '';
+}
+function goalDescHtml(e, situations) {
+  const vocab = getVocabulary();
+  if (!vocab) return '<div class="gdesc"><span class="hint">Das Vokabular für die Torbeschreibung wird geladen …</span></div>';
+  const id = e.event_id, desc = descriptionOf(e, situations), own = ownOf(id), der = derivedOf(e, situations), profile = ui.vocabProfile;
+  const reached = reachedProfile(desc), open = openQuestions(profile, desc);
+  const title = c => esc((c.definition && (c.definition.de || c.definition.en)) || '');
+  const isIn = (v, top) => { for (let c = v; c; c = (vocab.concepts.find(x => x.id === c) || {}).broader) if (c === top) return true; return false; };
+  const chip = (f, c, pressed, extra = '') => `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="${esc(c.id)}" aria-pressed="${pressed}" title="${title(c)}"${extra}>${esc(vlabel(c.id))}</button>`;
+  const status = open.length
+    ? `<span class="gd-status">Für ${esc(vlabel(profile))} fehlt noch: ${open.map(q => esc(vlabel(q.facet.id))).join(', ')}</span>`
+    : `<span class="gd-status ok">✓ ${esc(vlabel(profile))} vollständig</span>`;
+  // Gefragte Facetten des Profils, dazu alles, was schon beantwortet ist
+  const qs = questionsFor(profile, desc).filter(q => !q.derived);
+  for (const f of vocab.facets) {
+    if (!f.derivable && !qs.some(q => q.facet.id === f.id) && own[f.id] != null && !(Array.isArray(own[f.id]) && !own[f.id].length)) qs.push({ facet: f, level: 'all' });
+  }
+  const rows = qs.map(({ facet: f, level }) => {
+    let ctl;
+    if (f.cardinality === 'multi') {
+      const fixed = der[f.id] || [];
+      ctl = conceptsOf(f.id).map(c => fixed.includes(c.id)
+        ? chip(f, c, true, ' disabled data-fixed="1"')
+        : chip(f, c, (desc[f.id] || []).includes(c.id))).join('') +
+        `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="" aria-pressed="${Array.isArray(own[f.id]) && !own[f.id].length}">${fixed.length ? 'Keine weiteren' : 'Keine'}</button>`;
+    } else {
+      const v = desc[f.id];
+      ctl = topConcepts(f.id).map(c => chip(f, c, !!v && isIn(v, c.id))).join('');
+      // Genauere Ebene, sobald ein Oberbegriff mit Unterbegriffen gewählt ist
+      const top = v && topConcepts(f.id).find(c => isIn(v, c.id));
+      const sub = top && (level === 'all' || v !== top.id) ? narrower(top.id) : [];
+      if (sub.length) ctl += `<div class="gd-sub">${sub.map(c => chip(f, c, v === c.id)).join('')}</div>`;
+    }
+    const from = f.cardinality !== 'multi' && der[f.id] && !own[f.id] ? ' <small>aus den Daten</small>' : '';
+    const name = f.perspective === 'against' ? `${vlabel(f.id)} · ${describeTeam(e.event_team === 'home' ? 'guest' : 'home')}` : vlabel(f.id);
+    return `<div class="gd-row"><span class="gd-name">${esc(name)}${from}</span><div class="gd-ctl">${ctl}</div></div>`;
+  }).join('');
+  const raws = (vocab.profiles.find(p => p.id === profile).rawFields || []).filter(r => r !== 'shot_location').map(rid => {
+    const r = vocab.rawFields.find(x => x.id === rid), v = (own.raw || {})[rid];
+    return `<label class="gd-raw">${esc(vlabel(rid))} <input type="number" min="0" step="${r.type === 'integer' ? 1 : 0.5}" data-gd-raw="${esc(rid)}" value="${v ?? ''}" title="${title(r)}"></label>`;
+  }).join('');
+  const derivedLine = `${esc(vlabel('strength'))}: ${esc(vlabel(der.strength))} · ${esc(vlabel('context'))}: ${esc(vlabel(der.context))}`;
+  return `<div class="gdesc">
+    <div class="gd-head"><strong>Tor beschreiben</strong>
+      <div class="segbtns gd-profiles" role="group" aria-label="Profil">${PROFILES.map(p => `<button data-gd-profile="${p}" aria-pressed="${p === profile}" title="${esc((vocab.profiles.find(x => x.id === p).definition || {}).de || '')}">${esc(vlabel(p))}</button>`).join('')}</div>
+      ${reached ? `<span class="badge gd-badge">${esc(vlabel(reached))} erreicht</span>` : ''}</div>
+    <span class="hint">${derivedLine} (aus den Daten). ${status}</span>
+    ${rows}
+    ${raws ? `<div class="gd-raws">${raws}</div>` : ''}
+    ${Object.keys(own).length ? '<button class="btn small quiet" data-gd-clear>Beschreibung löschen</button>' : ''}
+    <span class="hint">Begriffe aus dem <a href="https://jarse32.github.io/Open-Floorball-Vocabulary/?lang=de" target="_blank" rel="noopener">Open Floorball Vocabulary</a> ${esc(vocab.version)}. Fährst du mit der Maus über einen Begriff, siehst du seine Definition.</span>
+  </div>`;
 }
 
 // Aufstellung bei einem Tor: Feldspieler beider Teams zum Antippen, Schütze und Vorlage fest

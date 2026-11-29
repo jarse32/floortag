@@ -11,6 +11,7 @@ import { powerPlayPhases } from './phases.js';
 import { ppDelayEstimate, phaseStart } from './ppstart.js';
 import { lineupOf, hasLineup } from './lineups.js';
 import { goalSituations, situationLabels } from './stats.js';
+import { exportLabels, describableGoals } from './goaldesc.js';
 
 // Farben der Zeilen (0–255), für Sportscode auf 0–65535 umgerechnet
 const COLORS = { home: [29, 106, 75], guest: [45, 85, 132], period: [140, 150, 145], timeout: [181, 118, 27], special: [128, 90, 150] };
@@ -24,7 +25,7 @@ export function buildClips() {
         labels: [['Abschnitt', periodTitle(p)]] });
     }
   }
-  const situations = goalSituations();
+  const situations = goalSituations(), goals = describableGoals();
   for (const e of events()) {
     const t = timeOf(e);
     if (t == null || t < 0) continue; // ohne Zeit, nicht im Video oder vor Streambeginn
@@ -44,6 +45,8 @@ export function buildClips() {
         const l = lineupOf(e);
         for (const side of ['home', 'guest']) labels.push([`Auf dem Feld ${teamShort(side)}`, l[side].map(nr => `#${nr}`).join(' ')]);
       }
+      // Torbeschreibung nach dem Open Floorball Vocabulary
+      labels.push(...exportLabels(e, situations, goals));
     } else if (e.event_type === 'penalty') {
       code = `Strafe ${team}`;
       labels.push(['Spieler', personLabel(e.event_team, e.number)], ['Strafe', e.penalty_type_string], ['Grund', e.penalty_reason_string]);

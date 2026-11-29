@@ -569,3 +569,20 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 .kb-list dd { margin: 0; }
 .kb-list kbd, .hint kbd { font: 600 .8rem var(--body); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: .05rem .35rem; background: var(--bg); }
 .kb-or { color: var(--muted); margin: 0 .2rem; }
+
+/* ===== Tor beschreiben (Open Floorball Vocabulary) ===== */
+.gdesc { display: grid; gap: .4rem; margin-top: .4rem; padding-top: .5rem; border-top: 1px dashed var(--line); }
+.gd-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.gd-head strong { font: 700 1rem var(--display); }
+.gd-profiles button { font-size: .82rem; }
+.gd-status { color: var(--estimate); }
+.gd-status.ok { color: var(--pine); }
+.gd-row { display: grid; gap: .2rem; }
+.gd-name { font: 600 .88rem var(--display); }
+.gd-name small { font: 400 .75rem var(--body); color: var(--muted); margin-left: .3rem; }
+.gd-ctl { display: flex; flex-wrap: wrap; gap: .25rem; }
+.gd-ctl .sc-chip { font-size: .8rem; padding: .15rem .5rem; white-space: nowrap; }
+.gd-sub { display: flex; flex-wrap: wrap; gap: .25rem; width: 100%; padding-left: .8rem; border-left: 2px solid var(--pine-soft); }
+.gd-raws { display: flex; flex-wrap: wrap; gap: .4rem .9rem; font-size: .85rem; }
+.gd-raw input { width: 4.5rem; padding: .15rem .35rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.gd-badge { background: var(--pine-soft); color: var(--pine); }

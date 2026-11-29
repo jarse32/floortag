@@ -37,6 +37,10 @@ FloorTag nutzt die Begriffe des [Open Floorball Vocabulary](https://github.com/j
 | `shot` | noch keiner: Torschüsse (aufs Tor · daneben · geblockt) werden Kern des geplanten Schuss-Moduls im Vokabular |
 | `turnover`, `special`, `goalie` | keiner |
 
+### Tor beschreiben
+
+Zusätzlich lässt sich jedes Tor (ohne Penaltyschießen) direkt über die Facetten des Vokabulars beschreiben, in der Ereignisliste im Modus Analyse (`web/js/goaldesc.js`). Das Profil (Basis · Erweitert · Detail) bestimmt, welche Facetten in welcher Tiefe gefragt sind. Spielstärke und Spielkontext leitet FloorTag ab, bei Penaltytoren auch Entstehung, Standard und Vorlage, dazu die Zusatzmerkmale „Ins leere Tor“, „Eigenes Tor leer“ und „Eigentor“. Ein Profil ist für ein Tor erreicht, wenn alle seine Fragen beantwortet sind, bei Tiefe „alle Ebenen“ mit dem genauesten Begriff; die Rohfelder zählen dabei nicht mit, die Abschlussposition (`shot_location`) erfasst FloorTag noch nicht. Für ein Spiel zählt das schwächste Tor. Gespeichert wird die Beschreibung auf der Tag-Ebene (`goal_descriptions` in der Tag-Datei), im Export stehen die Facetten als Labels und alle Begriffe unter „Vokabular“.
+
 Gleichwertige Ausgänge sind bewusst zusammengefasst: verschossen und gehalten beim Penalty, aufs Tor beim Schuss und Save beim Gegner, geblockt beim Schuss und Block beim Gegner.
 
 ### Bully und Vorteil
