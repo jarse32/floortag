@@ -5,6 +5,7 @@
   "description": "Floorball-Videos mit Saisonmanager-Daten synchronisieren",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:proxy": "bash tests/proxy-test.sh"
+    "test:proxy": "bash tests/proxy-test.sh",
+    "vocab": "bash scripts/update-vocabulary.sh"
   }
 }

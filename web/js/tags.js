@@ -1,9 +1,11 @@
 // ===== Eigene Tags: FloorTag-Standard v1 =====
 // Grundsatz: Jede Szene wird genau einmal getaggt, aus Sicht des handelnden Teams.
-// Die Gegenperspektive (Save, Block, Ballverlust, Freistoßabwehr …) entsteht im Export automatisch.
+// Die Gegenperspektive (Save, Block, Ballverlust, Freischlagabwehr …) entsteht im Export automatisch.
 // Tags hängen an der Videozeit, weil man sie im Video beobachtet; sie folgen also nicht dem Sync.
 // Die festen Schlüssel (key) machen Analysen über Teams und Spiele hinweg vergleichbar.
 // Beschreibung des Standards: docs/tag-standard.md
+// vocab: passender Begriff im Open Floorball Vocabulary (js/vocab.js), wo es einen gibt. „shot“ hat noch keinen:
+// Torschüsse werden Kern des geplanten Schuss-Moduls im Vokabular.
 import { state } from './state.js';
 import { periodAtVideo } from './sync.js';
 
@@ -16,24 +18,31 @@ export const CATALOG = [
     derived: { on: 'Save', blocked: 'Block' } },
   { key: 'penalty_shot', label: 'Penalty', players: 'team',
     outcomes: [['goal', 'verwandelt'], ['miss', 'nicht verwandelt']],
-    derived: { miss: 'Penalty gehalten' } },
+    derived: { miss: 'Penalty gehalten' }, vocab: 'fb:setpiece.penalty_shot', vocabShootout: 'fb:setpiece.shootout' },
   { key: 'faceoff', label: 'Bully', players: 'both', teamFromOutcome: true,
     outcomes: [['home', '{home} gewinnt'], ['guest', '{guest} gewinnt'], ['draw', 'unentschieden']],
     places: [['center', 'Mittellinie'], ['half_home', 'Hälfte {home}'], ['half_guest', 'Hälfte {guest}']],
-    derived: { home: 'Bully verloren', guest: 'Bully verloren' } },
-  // Ohne Spieler: Wer den Freistoß ausführt, sagt für die Analyse wenig
-  { key: 'free_hit', label: 'Freistoß',
+    derived: { home: 'Bully verloren', guest: 'Bully verloren' }, vocab: 'fb:setpiece.faceoff' },
+  // Ohne Spieler: Wer den Freischlag ausführt, sagt für die Analyse wenig. Offizieller Begriff ist „Freischlag“ (so auch im Vokabular)
+  { key: 'free_hit', label: 'Freischlag', vocab: 'fb:setpiece.free_hit',
     places: [['corner', 'Ecke'], ['side', 'außen'], ['middle', 'Mitte'], ['own_half', 'eigene Hälfte']],
-    derivedAll: 'Freistoßabwehr' },
+    derivedAll: 'Freischlagabwehr' },
   { key: 'turnover', label: 'Ballgewinn', players: 'team', derivedAll: 'Ballverlust' },
-  { key: 'counter', label: 'Konter', players: 'team', duration: 'counterLen', derivedAll: 'Konterabwehr' },
-  { key: 'empty_net', label: 'Torhüter raus', phase: true },
+  { key: 'counter', label: 'Konter', players: 'team', duration: 'counterLen', derivedAll: 'Konterabwehr', vocab: 'fb:origin.transition' },
+  // Torhüter raus: eigenes Tor leer; die Spielstärke (z. B. fb:strength.pp.6v5) ergibt sich aus der Zählung, nicht aus dem Tag
+  { key: 'empty_net', label: 'Torhüter raus', phase: true, vocab: 'fb:tag.own_net_empty' },
   { key: 'special', label: 'Besonderes Ereignis', players: 'team', teamOptional: true, comment: true },
   // Kein eigener Clip: legt fest, wer ab dieser Szene im Tor steht (Torhüterwechsel)
   { key: 'goalie', label: 'Torhüter', players: 'team', goalieOnly: true, noClip: true }
 ];
 
 export function codeOf(key) { return CATALOG.find(c => c.key === key); }
+// Begriff im Open Floorball Vocabulary für einen Tag oder null
+export function vocabIdOf(tag) {
+  const def = codeOf(tag.code);
+  if (!def) return null;
+  return (def.vocabShootout && isShootout(tag)) ? def.vocabShootout : def.vocab || null;
+}
 export const other = team => (team === 'home' ? 'guest' : team === 'guest' ? 'home' : null);
 
 // Texte mit Teamnamen füllen

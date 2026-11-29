@@ -3,6 +3,7 @@ import { state } from './state.js';
 import { events } from './game.js';
 import { fmtGame, parseTime } from './format.js';
 import { codeOf, TAG_STANDARD_VERSION } from './tags.js';
+import { VOCAB_VERSION } from './vocab.js';
 import { computeProgress, gameMeta } from './progress.js';
 
 const SYNC_VERSION = 2;
@@ -140,7 +141,7 @@ export function saveTags() {
 }
 export function buildTagFile() {
   return {
-    format: 'floortag-tags', version: 1, standard: TAG_STANDARD_VERSION,
+    format: 'floortag-tags', version: 1, standard: TAG_STANDARD_VERSION, vocabulary: VOCAB_VERSION,
     game_id: state.game.id, video_id: state.videoId, created: new Date().toISOString(),
     tags: state.tags, complete: state.complete, lineups: state.lineups
   };

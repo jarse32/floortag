@@ -6,7 +6,7 @@ import { state } from './state.js';
 import { fmtGame } from './format.js';
 import { events, periodList, periodTitle, teamShort, personLabel, gameSec } from './game.js';
 import { timeOf, videoTimeAt, periodAtVideo } from './sync.js';
-import { codeOf, other, outcomeLabel, placeLabel, faceoffAdvantage, goalieAt, isShootout } from './tags.js';
+import { codeOf, other, outcomeLabel, placeLabel, faceoffAdvantage, goalieAt, isShootout, vocabIdOf } from './tags.js';
 import { powerPlayPhases } from './phases.js';
 import { ppDelayEstimate, phaseStart } from './ppstart.js';
 import { lineupOf, hasLineup } from './lineups.js';
@@ -112,8 +112,9 @@ export function tagClips(tag, names) {
   }
   if (isShootout(tag)) labels.push(['Penaltyschießen', 'ja']);
   if (tag.comment) labels.push(['Kommentar', tag.comment]);
+  const vocabId = vocabIdOf(tag);
   const clips = [{ code: team ? `${def.label} ${names[team]}` : def.label, kind: 'tag', tagKey: def.key, side: team || null, label: def.label,
-    color: team ? COLORS[team] : COLORS.special, start, end, labels }];
+    color: team ? COLORS[team] : COLORS.special, start, end, labels: vocabId ? [...labels, ['Vokabular', vocabId]] : labels }];
   const derived = def.derivedAll || (def.derived && def.derived[tag.outcome]);
   if (derived && opp) {
     // Gegenperspektive: Team tauscht, aus „Spieler“ wird „Gegenspieler“

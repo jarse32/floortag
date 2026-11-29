@@ -11,6 +11,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `api/game.php` – Proxy zum Saisonmanager mit Dateicache (`api/cache/`), Key aus `SM_KEY` oder `api/config.php`
 - `api/league.php` – Proxy für den Spielplan einer Liga (kompakt, Cache 1 Stunde)
 - `api/sync.php` – veröffentlichte Syncs pro Video mit Versionen und Bearbeitungsschlüssel (`api/data/`, gesperrt)
+- `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.1.3`
 - `css/fonts.css`, `fonts/` – selbst gehostete Schriften Barlow und Barlow Condensed (OFL 1.1)
 - `css/tokens.css` – Farb- und Schrift-Tokens für Hell- und Dunkelmodus
 - `css/app.css` – Layout und Komponenten

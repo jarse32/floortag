@@ -1,0 +1,3069 @@
+{
+  "$schema": "../schema/vocabulary.schema.json",
+  "namespace": "fb",
+  "version": "0.1.2",
+  "title": {
+    "de": "Offenes Floorball-Vokabular",
+    "en": "Open Floorball Vocabulary"
+  },
+  "description": {
+    "de": "Kontrolliertes Vokabular zur Beschreibung von Toren im Floorball, gegliedert in Facetten.",
+    "en": "Controlled vocabulary for describing goals in floorball, organised in facets."
+  },
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "status": "required"
+    },
+    {
+      "code": "de",
+      "name": "Deutsch",
+      "status": "required"
+    },
+    {
+      "code": "sv",
+      "name": "Svenska",
+      "status": "draft",
+      "scope": "labels"
+    },
+    {
+      "code": "fi",
+      "name": "Suomi",
+      "status": "draft",
+      "scope": "labels"
+    },
+    {
+      "code": "cs",
+      "name": "Čeština",
+      "status": "draft",
+      "scope": "labels"
+    }
+  ],
+  "phases": [
+    {
+      "id": "situation",
+      "label": {
+        "en": "Game situation",
+        "de": "Spielsituation",
+        "sv": "Spelsituation",
+        "fi": "Pelitilanne",
+        "cs": "Herní situace"
+      }
+    },
+    {
+      "id": "attack",
+      "label": {
+        "en": "How the attack started",
+        "de": "Wie der Angriff begann",
+        "sv": "Hur anfallet började",
+        "fi": "Hyökkäyksen synty",
+        "cs": "Začátek útoku"
+      }
+    },
+    {
+      "id": "finish",
+      "label": {
+        "en": "The finish",
+        "de": "Der Abschluss",
+        "sv": "Avslutet",
+        "fi": "Viimeistely",
+        "cs": "Zakončení"
+      }
+    },
+    {
+      "id": "against",
+      "label": {
+        "en": "Goals against",
+        "de": "Gegentore",
+        "sv": "Insläppta mål",
+        "fi": "Päästetyt maalit",
+        "cs": "Inkasované góly"
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "id": "basic",
+      "label": {
+        "en": "Basic",
+        "de": "Basis",
+        "sv": "Bas",
+        "fi": "Perus",
+        "cs": "Základní"
+      },
+      "definition": {
+        "de": "Nur die Pflichtfacetten auf oberster Ebene, dazu was sich automatisch ableiten lässt. Wenige Sekunden pro Tor – für Vereine und schnelle Statistik.",
+        "en": "Only the required facets at top level, plus what can be derived automatically. A few seconds per goal – for clubs and quick statistics."
+      },
+      "rawFields": []
+    },
+    {
+      "id": "extended",
+      "label": {
+        "en": "Extended",
+        "de": "Erweitert",
+        "sv": "Utökad",
+        "fi": "Laajennettu",
+        "cs": "Rozšířený"
+      },
+      "definition": {
+        "de": "Alle Ebenen der Pflichtfacetten, dazu Standardsituation, Ballgewinn-Zone, Abschlusssituation, Abschlusszone, Zusatzmerkmale und Fehlerursache bei Gegentoren – für Training und Spielanalyse.",
+        "en": "All levels of the required facets, plus set piece, turnover zone, finishing situation, shot zone, additional features and error cause for goals against – for coaching and match analysis."
+      },
+      "rawFields": [
+        "pass_count"
+      ]
+    },
+    {
+      "id": "detailed",
+      "label": {
+        "en": "Detailed",
+        "de": "Detail",
+        "sv": "Detaljerad",
+        "fi": "Yksityiskohtainen",
+        "cs": "Podrobný"
+      },
+      "definition": {
+        "de": "Alle Facetten auf allen Ebenen und alle Rohfelder – für Forschung und Scouting.",
+        "en": "All facets at all levels and all raw fields – for research and scouting."
+      },
+      "rawFields": [
+        "pass_count",
+        "shot_location",
+        "time_to_goal_s",
+        "players_involved"
+      ]
+    }
+  ],
+  "mappingSchemes": [
+    {
+      "id": "kihu2016",
+      "title": "Analysis of Goal Scoring in the IFF Men's World Floorball Championships 2016",
+      "citation": "Kauppi, J., Vänttinen, T., Häyrinen, M., Speldewinde, D., Kettunen, P., Liljelund, J. & Ollikainen, J. (2018). KIHU – Research Institute for Olympic Sports, Finland.",
+      "url": "https://archive.floorball.sport/cloudfront/2018/11/2018_how_to_score_goals_in_floorball_KIHU_2.pdf"
+    }
+  ],
+  "rawFields": [
+    {
+      "id": "pass_count",
+      "type": "integer",
+      "label": {
+        "de": "Pässe in der gegnerischen Hälfte",
+        "en": "Passes in opponent half"
+      },
+      "definition": {
+        "de": "Anzahl der Pässe des angreifenden Teams in der gegnerischen Hälfte vor dem Tor. Grundlage für fb:origin.organised.direct und fb:origin.organised.set_offense.",
+        "en": "Number of passes by the attacking team in the opponent half before the goal. Basis for fb:origin.organised.direct and fb:origin.organised.set_offense."
+      }
+    },
+    {
+      "id": "shot_location",
+      "type": "point",
+      "label": {
+        "de": "Abschlussposition",
+        "en": "Shot location"
+      },
+      "definition": {
+        "de": "Koordinaten des Abschlusses in Metern: x = 0 an der eigenen Grundlinie bis 40 an der gegnerischen, y = 0 bis 20 von links nach rechts in Angriffsrichtung. Grundlage für die Facette zone.",
+        "en": "Shot coordinates in metres: x = 0 at the own end line to 40 at the opponent's, y = 0 to 20 from left to right in the direction of attack. Basis for the facet zone."
+      }
+    },
+    {
+      "id": "time_to_goal_s",
+      "type": "number",
+      "label": {
+        "de": "Zeit vom Ballgewinn bis zum Tor",
+        "en": "Time from turnover to goal"
+      },
+      "definition": {
+        "de": "Sekunden zwischen Ballgewinn und Tor. KIHU nutzt die Schwellen 3, 6, 10 und 30 Sekunden.",
+        "en": "Seconds between winning the ball and the goal. KIHU uses the thresholds 3, 6, 10 and 30 seconds."
+      }
+    },
+    {
+      "id": "players_involved",
+      "type": "integer",
+      "label": {
+        "de": "Beteiligte Spieler",
+        "en": "Players involved"
+      },
+      "definition": {
+        "de": "Anzahl unterschiedlicher Spieler des torschießenden Teams mit Ballkontakt vom Ballgewinn bis zum Tor, inklusive Torschütze.",
+        "en": "Number of distinct players of the scoring team touching the ball from the turnover to the goal, including the scorer."
+      }
+    }
+  ],
+  "facets": [
+    {
+      "id": "strength",
+      "label": {
+        "de": "Spielstärke",
+        "en": "Strength state",
+        "sv": "Spelstyrka",
+        "fi": "Kentällisten määrä",
+        "cs": "Početní stav"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": true,
+      "definition": {
+        "de": "Anzahl der Feldspieler auf dem Feld aus Sicht des torschießenden Teams, unabhängig davon, ob sie durch Strafen oder einen herausgenommenen Torhüter entsteht. Ob ein Tor leer war, erfassen die Zusatzmerkmale „Ins leere Tor“ und „Eigenes Tor leer“. Weitgehend aus den Strafzeiten im Saisonmanager ableitbar.",
+        "en": "Number of field players on court from the scoring team's perspective, whether it results from penalties or a pulled goalkeeper. Whether a goal was empty is captured by the additional features “empty net” and “own net empty”. Largely derivable from penalty data in league systems such as the German Saisonmanager."
+      },
+      "profiles": {
+        "basic": "top",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "situation"
+    },
+    {
+      "id": "context",
+      "label": {
+        "de": "Spielkontext",
+        "en": "Game context",
+        "sv": "Matchsammanhang",
+        "fi": "Ottelutilanne",
+        "cs": "Kontext zápasu"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": true,
+      "definition": {
+        "de": "Bedeutung des Tors für den Spielstand. Vollständig aus Saisonmanager-Daten ableitbar, nicht taggen.",
+        "en": "Significance of the goal for the score. Fully derivable from league data, do not tag."
+      },
+      "profiles": {
+        "basic": "all",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "situation"
+    },
+    {
+      "id": "origin",
+      "label": {
+        "de": "Entstehung",
+        "en": "Origin",
+        "sv": "Ursprung",
+        "fi": "Syntytapa",
+        "cs": "Vznik útoku"
+      },
+      "cardinality": "single",
+      "required": true,
+      "derivable": false,
+      "definition": {
+        "de": "Wie der Angriff entstanden ist, der zum Tor führte.",
+        "en": "How the attack that led to the goal developed."
+      },
+      "profiles": {
+        "basic": "top",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "attack"
+    },
+    {
+      "id": "setpiece",
+      "label": {
+        "de": "Standardsituation",
+        "en": "Set piece",
+        "sv": "Fast situation",
+        "fi": "Erikoistilanne",
+        "cs": "Standardní situace"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Ob und welche Standardsituation dem Tor unmittelbar vorausging. Nur sinnvoll, wenn origin = fb:origin.set_piece; sonst fb:setpiece.none.",
+        "en": "Whether and which set piece directly preceded the goal. Only meaningful if origin = fb:origin.set_piece; otherwise fb:setpiece.none."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "top",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "askWhen": {
+        "facet": "origin",
+        "concepts": [
+          "fb:origin.set_piece"
+        ]
+      },
+      "phase": "attack"
+    },
+    {
+      "id": "turnover",
+      "label": {
+        "de": "Ballgewinn-Zone",
+        "en": "Turnover zone",
+        "sv": "Zon för bollvinst",
+        "fi": "Pallonriiston alue",
+        "cs": "Pásmo zisku míčku"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Wo der Ball vor dem Angriff gewonnen wurde. Relevant bei Transition und Pressing; sonst fb:turnover.none.",
+        "en": "Where the ball was won before the attack. Relevant for transition and pressing; otherwise fb:turnover.none."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "askWhen": {
+        "facet": "origin",
+        "concepts": [
+          "fb:origin.transition",
+          "fb:origin.pressing"
+        ]
+      },
+      "phase": "attack"
+    },
+    {
+      "id": "turnover_action",
+      "label": {
+        "de": "Art des Ballgewinns",
+        "en": "Turnover action",
+        "sv": "Typ av bollvinst",
+        "fi": "Pallonriiston tapa",
+        "cs": "Způsob zisku míčku"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Aktion, mit der das torschießende Team den Ball gewonnen hat. Ergänzt die Facette turnover (Zone).",
+        "en": "Action by which the scoring team won the ball. Complements the facet turnover (zone)."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "off",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "askWhen": {
+        "facet": "origin",
+        "concepts": [
+          "fb:origin.transition",
+          "fb:origin.pressing"
+        ]
+      },
+      "phase": "attack"
+    },
+    {
+      "id": "pass",
+      "label": {
+        "de": "Letzte Vorlage",
+        "en": "Last pass",
+        "sv": "Sista passning",
+        "fi": "Viimeinen syöttö",
+        "cs": "Poslední přihrávka"
+      },
+      "cardinality": "single",
+      "required": true,
+      "derivable": false,
+      "definition": {
+        "de": "Art des letzten Passes vor dem Abschluss.",
+        "en": "Type of the last pass before the shot."
+      },
+      "profiles": {
+        "basic": "top",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "shot",
+      "label": {
+        "de": "Schusstechnik",
+        "en": "Shot technique",
+        "sv": "Skotteknik",
+        "fi": "Laukaustekniikka",
+        "cs": "Technika střely"
+      },
+      "cardinality": "single",
+      "required": true,
+      "derivable": false,
+      "definition": {
+        "de": "Bewegung, mit der der Ball aufs Tor gebracht wird. Unabhängig von der Abschlusssituation (Facette finish): Eine Direktabnahme kann z. B. als Schlagschuss oder als Handgelenkschuss ausgeführt werden.",
+        "en": "Movement used to bring the ball towards the goal. Independent of the finishing situation (facet finish): a one-timer can, for example, be a slap shot or a wrist shot."
+      },
+      "profiles": {
+        "basic": "top",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "finish",
+      "label": {
+        "de": "Abschlusssituation",
+        "en": "Finishing situation",
+        "sv": "Avslutningssituation",
+        "fi": "Viimeistelytilanne",
+        "cs": "Situace zakončení"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "In welcher Situation der Abschluss erfolgt: aus der Ballführung, direkt aus dem Pass, nach Abpraller usw.",
+        "en": "Situation in which the goal is finished: from possession, directly from a pass, after a rebound, etc."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "zone",
+      "label": {
+        "de": "Abschlusszone",
+        "en": "Shot zone",
+        "sv": "Skottzon",
+        "fi": "Laukausalue",
+        "cs": "Pásmo střely"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Zone des Abschlusses. Wird aus den Rohkoordinaten shot_location berechnet, sofern vorhanden.",
+        "en": "Zone of the shot. Calculated from the raw coordinates shot_location if available."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "pressure",
+      "label": {
+        "de": "Defensivdruck",
+        "en": "Defensive pressure",
+        "sv": "Defensiv press",
+        "fi": "Puolustuksen paine",
+        "cs": "Obranný tlak"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Druck durch Verteidiger auf den Schützen im Moment des Abschlusses.",
+        "en": "Pressure by defenders on the shooter at the moment of the shot."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "off",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "tag",
+      "label": {
+        "de": "Zusatzmerkmale",
+        "en": "Additional features",
+        "sv": "Ytterligare kännetecken",
+        "fi": "Lisätunnisteet",
+        "cs": "Doplňující znaky"
+      },
+      "cardinality": "multi",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Frei kombinierbare Merkmale (Mehrfachauswahl). Leere Liste bedeutet: geprüft, nichts zutreffend. Fehlendes Feld bedeutet: nicht erfasst.",
+        "en": "Freely combinable features (multi-select). An empty list means: checked, nothing applies. A missing field means: not captured."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "both",
+      "phase": "finish"
+    },
+    {
+      "id": "cause",
+      "label": {
+        "de": "Fehlerursache (Gegentor)",
+        "en": "Error cause (goal against)",
+        "sv": "Felorsak (insläppt mål)",
+        "fi": "Virheen syy (päästetty maali)",
+        "cs": "Příčina chyby (inkasovaný gól)"
+      },
+      "cardinality": "single",
+      "required": false,
+      "derivable": false,
+      "definition": {
+        "de": "Nur für Gegentore aus Sicht der verteidigenden Mannschaft.",
+        "en": "Only for goals against, from the defending team's perspective."
+      },
+      "profiles": {
+        "basic": "off",
+        "extended": "all",
+        "detailed": "all"
+      },
+      "perspective": "against",
+      "phase": "against"
+    }
+  ],
+  "concepts": [
+    {
+      "id": "fb:strength.even",
+      "facet": "strength",
+      "label": {
+        "de": "Gleichzahl",
+        "en": "Even strength",
+        "sv": "Lika antal",
+        "fi": "Tasakentällisin",
+        "cs": "Vyrovnaný stav"
+      },
+      "definition": {
+        "de": "Beide Teams haben gleich viele Feldspieler auf dem Feld. Ob ein Tor leer ist, erfassen die Zusatzmerkmale.",
+        "en": "Both teams have the same number of field players on court. Whether a goal is empty is captured by the additional features."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.even.5v5",
+      "facet": "strength",
+      "label": {
+        "de": "5 gegen 5",
+        "en": "5 on 5",
+        "sv": "5 mot 5",
+        "fi": "5 vastaan 5",
+        "cs": "5 na 5"
+      },
+      "definition": {
+        "de": "Reguläre Gleichzahl.",
+        "en": "Regular even strength."
+      },
+      "broader": "fb:strength.even",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "5v5 (special situations overview)",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:strength.even.4v4",
+      "facet": "strength",
+      "label": {
+        "de": "4 gegen 4",
+        "en": "4 on 4",
+        "sv": "4 mot 4",
+        "fi": "4 vastaan 4",
+        "cs": "4 na 4"
+      },
+      "definition": {
+        "de": "Gleichzahl bei je einer Zeitstrafe auf beiden Seiten.",
+        "en": "Even strength due to one penalty on each team."
+      },
+      "broader": "fb:strength.even",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.even.3v3",
+      "facet": "strength",
+      "label": {
+        "de": "3 gegen 3",
+        "en": "3 on 3",
+        "sv": "3 mot 3",
+        "fi": "3 vastaan 3",
+        "cs": "3 na 3"
+      },
+      "definition": {
+        "de": "Gleichzahl bei doppelten Zeitstrafen auf beiden Seiten.",
+        "en": "Even strength due to two penalties on each team."
+      },
+      "broader": "fb:strength.even",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.pp",
+      "facet": "strength",
+      "label": {
+        "de": "Überzahl",
+        "en": "Power play",
+        "sv": "Powerplay",
+        "fi": "Ylivoima",
+        "cs": "Přesilovka"
+      },
+      "definition": {
+        "de": "Das torschießende Team hat mehr Feldspieler auf dem Feld als der Gegner, durch eine gegnerische Strafe oder einen herausgenommenen eigenen Torhüter.",
+        "en": "The scoring team has more field players on court than the opponent, due to an opponent penalty or its own pulled goalkeeper."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Power play",
+          "match": "narrowMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:strength.pp.5v4",
+      "facet": "strength",
+      "label": {
+        "de": "5 gegen 4",
+        "en": "5 on 4",
+        "sv": "5 mot 4",
+        "fi": "5 vastaan 4",
+        "cs": "5 na 4"
+      },
+      "definition": {
+        "de": "Einfache Überzahl.",
+        "en": "Single power play."
+      },
+      "broader": "fb:strength.pp",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.pp.5v3",
+      "facet": "strength",
+      "label": {
+        "de": "5 gegen 3",
+        "en": "5 on 3",
+        "sv": "5 mot 3",
+        "fi": "5 vastaan 3",
+        "cs": "5 na 3"
+      },
+      "definition": {
+        "de": "Doppelte Überzahl.",
+        "en": "Double power play."
+      },
+      "broader": "fb:strength.pp",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.pp.4v3",
+      "facet": "strength",
+      "label": {
+        "de": "4 gegen 3",
+        "en": "4 on 3",
+        "sv": "4 mot 3",
+        "fi": "4 vastaan 3",
+        "cs": "4 na 3"
+      },
+      "definition": {
+        "de": "Überzahl bei beidseitigen Strafen.",
+        "en": "Power play with penalties on both teams."
+      },
+      "broader": "fb:strength.pp",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.pp.6v5",
+      "facet": "strength",
+      "label": {
+        "de": "6 gegen 5",
+        "en": "6 on 5",
+        "sv": "6 mot 5",
+        "fi": "6 vastaan 5",
+        "cs": "6 na 5"
+      },
+      "altLabels": [
+        {
+          "de": "Sechster Feldspieler",
+          "en": "Extra attacker"
+        }
+      ],
+      "definition": {
+        "de": "Sonderfall der Überzahl: Das torschießende Team hat den eigenen Torhüter für einen sechsten Feldspieler herausgenommen, das eigene Tor ist leer.",
+        "en": "Special case of power play: the scoring team has pulled its own goalkeeper for a sixth field player, leaving its own goal empty."
+      },
+      "broader": "fb:strength.pp",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Without goalkeeper",
+          "match": "broadMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:strength.pp.6v4",
+      "facet": "strength",
+      "label": {
+        "de": "6 gegen 4",
+        "en": "6 on 4",
+        "sv": "6 mot 4",
+        "fi": "6 vastaan 4",
+        "cs": "6 na 4"
+      },
+      "altLabels": [
+        {
+          "de": "Überzahl mit sechstem Feldspieler",
+          "en": "Power play with extra attacker"
+        }
+      ],
+      "definition": {
+        "de": "Sonderfall der Überzahl: gegnerische Strafe und zusätzlich der eigene Torhüter für einen sechsten Feldspieler herausgenommen.",
+        "en": "Special case of power play: opponent penalty plus own goalkeeper pulled for a sixth field player."
+      },
+      "broader": "fb:strength.pp",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Without goalkeeper",
+          "match": "broadMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:strength.sh",
+      "facet": "strength",
+      "label": {
+        "de": "Unterzahl",
+        "en": "Shorthanded",
+        "sv": "Boxplay",
+        "fi": "Alivoima",
+        "cs": "Oslabení"
+      },
+      "definition": {
+        "de": "Das torschießende Team hat weniger Feldspieler auf dem Feld als der Gegner, durch eine eigene Strafe oder weil der Gegner seinen Torhüter herausgenommen hat.",
+        "en": "The scoring team has fewer field players on court than the opponent, due to its own penalty or because the opponent has pulled its goalkeeper."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Short-handed",
+          "match": "narrowMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:strength.sh.4v5",
+      "facet": "strength",
+      "label": {
+        "de": "4 gegen 5",
+        "en": "4 on 5",
+        "sv": "4 mot 5",
+        "fi": "4 vastaan 5",
+        "cs": "4 na 5"
+      },
+      "definition": {
+        "de": "Einfache Unterzahl.",
+        "en": "Single short-handed situation."
+      },
+      "broader": "fb:strength.sh",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.sh.3v5",
+      "facet": "strength",
+      "label": {
+        "de": "3 gegen 5",
+        "en": "3 on 5",
+        "sv": "3 mot 5",
+        "fi": "3 vastaan 5",
+        "cs": "3 na 5"
+      },
+      "definition": {
+        "de": "Doppelte Unterzahl.",
+        "en": "Double short-handed situation."
+      },
+      "broader": "fb:strength.sh",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.sh.3v4",
+      "facet": "strength",
+      "label": {
+        "de": "3 gegen 4",
+        "en": "3 on 4",
+        "sv": "3 mot 4",
+        "fi": "3 vastaan 4",
+        "cs": "3 na 4"
+      },
+      "definition": {
+        "de": "Unterzahl bei beidseitigen Strafen.",
+        "en": "Short-handed with penalties on both teams."
+      },
+      "broader": "fb:strength.sh",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:strength.sh.5v6",
+      "facet": "strength",
+      "label": {
+        "de": "5 gegen 6 (leeres Tor)",
+        "en": "5 on 6 (empty net)",
+        "sv": "5 mot 6 (tom bur)",
+        "fi": "5 vastaan 6 (tyhjä maali)",
+        "cs": "5 na 6 (prázdná branka)"
+      },
+      "altLabels": [
+        {
+          "de": "Leeres Tor",
+          "en": "Empty net"
+        }
+      ],
+      "definition": {
+        "de": "Sonderfall der Unterzahl: Der Gegner hat seinen Torhüter für einen sechsten Feldspieler herausgenommen, das Tor fällt ins leere Tor.",
+        "en": "Special case of short-handed play: the opponent has pulled its goalkeeper for a sixth field player and the goal is scored into the empty net."
+      },
+      "broader": "fb:strength.sh",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Without goalkeeper",
+          "match": "broadMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:context.equalizer",
+      "facet": "context",
+      "label": {
+        "de": "Ausgleich",
+        "en": "Equalizer",
+        "sv": "Kvittering",
+        "fi": "Tasoitus",
+        "cs": "Vyrovnání"
+      },
+      "definition": {
+        "de": "Tor zum Ausgleich.",
+        "en": "Goal that ties the game."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:context.go_ahead",
+      "facet": "context",
+      "label": {
+        "de": "Führungstreffer",
+        "en": "Go-ahead goal",
+        "sv": "Ledningsmål",
+        "fi": "Johtomaali",
+        "cs": "Vedoucí gól"
+      },
+      "definition": {
+        "de": "Tor zur Führung aus einem Unentschieden.",
+        "en": "Goal that gives the lead from a tie."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:context.extend_lead",
+      "facet": "context",
+      "label": {
+        "de": "Ausbau der Führung",
+        "en": "Extends lead",
+        "sv": "Utökad ledning",
+        "fi": "Johdon kasvatus",
+        "cs": "Navýšení vedení"
+      },
+      "definition": {
+        "de": "Tor bei bereits bestehender Führung.",
+        "en": "Goal while already leading."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:context.reduce_deficit",
+      "facet": "context",
+      "label": {
+        "de": "Anschlusstreffer",
+        "en": "Reduces deficit",
+        "sv": "Reducering",
+        "fi": "Kavennus",
+        "cs": "Snížení"
+      },
+      "definition": {
+        "de": "Tor bei Rückstand, ohne auszugleichen.",
+        "en": "Goal while trailing, without tying the game."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:context.game_winning",
+      "facet": "context",
+      "label": {
+        "de": "Siegtor",
+        "en": "Game-winning goal",
+        "sv": "Matchvinnande mål",
+        "fi": "Voittomaali",
+        "cs": "Vítězný gól"
+      },
+      "definition": {
+        "de": "Das Tor, nach dem das siegreiche Team bis zum Ende vorne blieb (Eishockey-Definition: GWG).",
+        "en": "The goal after which the winning team stayed ahead until the end (ice hockey definition: GWG)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:origin.organised",
+      "facet": "origin",
+      "label": {
+        "de": "Organisierter Angriff",
+        "en": "Organised attack",
+        "sv": "Organiserat anfall",
+        "fi": "Asetettu hyökkäys",
+        "cs": "Postupný útok"
+      },
+      "definition": {
+        "de": "Strukturierter Angriff gegen eine formierte Abwehr. Oberbegriff für Direkt- und Positionsangriff.",
+        "en": "Structured attack against a set defence. Parent concept for direct attack and set offense."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Organised attack",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:origin.organised.direct",
+      "facet": "origin",
+      "label": {
+        "de": "Direktangriff",
+        "en": "Direct attack",
+        "sv": "Direktanfall",
+        "fi": "Suora hyökkäys",
+        "cs": "Přímý útok"
+      },
+      "definition": {
+        "de": "Angriff gegen formierte Abwehr mit höchstens 2 Pässen in der gegnerischen Hälfte. Aus Rohfeld pass_count ableitbar (Schwelle: <= 2).",
+        "en": "Attack against a set defence with at most 2 passes in the opponent half. Derivable from the raw field pass_count (threshold: <= 2)."
+      },
+      "broader": "fb:origin.organised",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:origin.organised.set_offense",
+      "facet": "origin",
+      "label": {
+        "de": "Positionsangriff",
+        "en": "Set offense",
+        "sv": "Positionsanfall",
+        "fi": "Asemahyökkäys",
+        "cs": "Poziční útok"
+      },
+      "definition": {
+        "de": "Angriff gegen formierte Abwehr mit mehr als 2 Pässen in der gegnerischen Hälfte (Eishockey: Cycle). Aus Rohfeld pass_count ableitbar (Schwelle: > 2).",
+        "en": "Attack against a set defence with more than 2 passes in the opponent half (ice hockey: cycle). Derivable from the raw field pass_count (threshold: > 2)."
+      },
+      "broader": "fb:origin.organised",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:origin.fast_attack",
+      "facet": "origin",
+      "label": {
+        "de": "Schneller Angriff",
+        "en": "Fast attack",
+        "sv": "Snabbt anfall",
+        "fi": "Nopea hyökkäys",
+        "cs": "Rychlý útok"
+      },
+      "definition": {
+        "de": "Schneller Angriff aus der eigenen Hälfte gegen eine bereits formierte Abwehr.",
+        "en": "Quick attack from the own half against a defence that is already set."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Fast attack",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:origin.transition",
+      "facet": "origin",
+      "label": {
+        "de": "Konter",
+        "en": "Transition / counter attack",
+        "sv": "Kontring",
+        "fi": "Vastahyökkäys",
+        "cs": "Protiútok"
+      },
+      "definition": {
+        "de": "Schneller Angriff unmittelbar nach Ballgewinn, bevor der Gegner seine Defensive formiert hat.",
+        "en": "Quick attack immediately after winning the ball, before the opponent has organised its defence."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:origin.transition.turnaround",
+      "facet": "origin",
+      "label": {
+        "de": "Umschaltangriff",
+        "en": "Turnaround",
+        "sv": "Omställning",
+        "fi": "Nopea käännös",
+        "cs": "Rychlý obrat"
+      },
+      "definition": {
+        "de": "Angriff direkt nach Ballgewinn, der ohne Umweg aufs Tor geht, häufig mit sofortigem Abschluss, ohne Überzahl in der Angriffssituation.",
+        "en": "Attack straight at goal directly after a turnover, often with an immediate shot, without numerical advantage in the attacking situation."
+      },
+      "broader": "fb:origin.transition",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Turnaround",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:origin.transition.counter",
+      "facet": "origin",
+      "label": {
+        "de": "Konter mit Überzahl",
+        "en": "Counter attack",
+        "sv": "Kontring i numerärt överläge",
+        "fi": "Vastahyökkäys ylivoimalla",
+        "cs": "Protiútok v přečíslení"
+      },
+      "definition": {
+        "de": "Schneller Angriff nach Ballgewinn mit Überzahl in der Angriffssituation (1-0, 2-1, 3-2).",
+        "en": "Quick attack after a turnover with numerical advantage in the attacking situation (1-0, 2-1, 3-2)."
+      },
+      "broader": "fb:origin.transition",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Counter attack",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:origin.pressing",
+      "facet": "origin",
+      "label": {
+        "de": "Nach Pressing",
+        "en": "Forecheck / high press",
+        "sv": "Efter press",
+        "fi": "Prässin jälkeen",
+        "cs": "Po napadání"
+      },
+      "definition": {
+        "de": "Tor nach Ballgewinn durch Pressing in der gegnerischen Hälfte.",
+        "en": "Goal after winning the ball through pressing in the opponent half."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Turnaround / Counter attack + turnover zone: offensive",
+          "match": "relatedMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:origin.set_piece",
+      "facet": "origin",
+      "label": {
+        "de": "Nach Standard",
+        "en": "Set piece",
+        "sv": "Efter fast situation",
+        "fi": "Erikoistilanteesta",
+        "cs": "Ze standardní situace"
+      },
+      "definition": {
+        "de": "Tor unmittelbar aus einer Standardsituation; Details in Facette setpiece.",
+        "en": "Goal directly from a set piece; details in the facet setpiece."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:origin.other",
+      "facet": "origin",
+      "label": {
+        "de": "Sonstige Entstehung",
+        "en": "Other origin",
+        "sv": "Annat ursprung",
+        "fi": "Muu syntytapa",
+        "cs": "Jiný vznik"
+      },
+      "definition": {
+        "de": "Keine der Kategorien passt. Bitte Kommentar ergänzen.",
+        "en": "None of the categories fits. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.none",
+      "facet": "setpiece",
+      "label": {
+        "de": "Keine Standardsituation",
+        "en": "No set piece",
+        "sv": "Ingen fast situation",
+        "fi": "Ei erikoistilannetta",
+        "cs": "Bez standardní situace"
+      },
+      "definition": {
+        "de": "Dem Tor ging keine Standardsituation voraus.",
+        "en": "No set piece preceded the goal."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.free_hit",
+      "facet": "setpiece",
+      "label": {
+        "de": "Freischlag",
+        "en": "Free hit",
+        "sv": "Frislag",
+        "fi": "Vapaalyönti",
+        "cs": "Volný úder"
+      },
+      "definition": {
+        "de": "Tor aus oder nach einem Freischlag.",
+        "en": "Goal from or after a free hit."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Free hit",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:setpiece.free_hit.direct",
+      "facet": "setpiece",
+      "label": {
+        "de": "Freischlag direkt",
+        "en": "Free hit, direct",
+        "sv": "Frislag, direkt",
+        "fi": "Vapaalyönti, suora",
+        "cs": "Volný úder přímo"
+      },
+      "definition": {
+        "de": "Freischlag wird direkt oder mit einer Ballberührung verwertet.",
+        "en": "Free hit converted directly or with one touch."
+      },
+      "broader": "fb:setpiece.free_hit",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.free_hit.played",
+      "facet": "setpiece",
+      "label": {
+        "de": "Freischlag ausgespielt",
+        "en": "Free hit, played",
+        "sv": "Frislag, inövad variant",
+        "fi": "Vapaalyönti, harjoiteltu kuvio",
+        "cs": "Volný úder, nacvičená varianta"
+      },
+      "definition": {
+        "de": "Freischlag mit einstudierter Variante über mehrere Stationen.",
+        "en": "Free hit with a rehearsed variation over several passes."
+      },
+      "broader": "fb:setpiece.free_hit",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.hit_in",
+      "facet": "setpiece",
+      "label": {
+        "de": "Einschlag",
+        "en": "Hit-in",
+        "sv": "Inslag",
+        "fi": "Sivurajalyönti",
+        "cs": "Rozehrání"
+      },
+      "definition": {
+        "de": "Tor nach Einschlag von der Seitenbande.",
+        "en": "Goal after a hit-in from the side boards."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Hit-in",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:setpiece.faceoff",
+      "facet": "setpiece",
+      "label": {
+        "de": "Bully",
+        "en": "Face-off",
+        "sv": "Tekning",
+        "fi": "Aloitus",
+        "cs": "Buly"
+      },
+      "definition": {
+        "de": "Tor unmittelbar nach gewonnenem Bully.",
+        "en": "Goal directly after a won face-off."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.penalty_shot",
+      "facet": "setpiece",
+      "label": {
+        "de": "Penalty",
+        "en": "Penalty shot",
+        "sv": "Straffslag",
+        "fi": "Rangaistuslaukaus",
+        "cs": "Trestné střílení"
+      },
+      "definition": {
+        "de": "Penaltyschuss während der regulären Spielzeit.",
+        "en": "Penalty shot during regular playing time."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Penalty shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:setpiece.shootout",
+      "facet": "setpiece",
+      "label": {
+        "de": "Penaltyschießen",
+        "en": "Shootout",
+        "sv": "Straffläggning",
+        "fi": "Voittolaukauskilpailu",
+        "cs": "Samostatné nájezdy"
+      },
+      "definition": {
+        "de": "Tor im Penaltyschießen nach Spielende.",
+        "en": "Goal in a penalty shootout after the end of the game."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:setpiece.other",
+      "facet": "setpiece",
+      "label": {
+        "de": "Sonstige Standardsituation",
+        "en": "Other set piece",
+        "sv": "Annan fast situation",
+        "fi": "Muu erikoistilanne",
+        "cs": "Jiná standardní situace"
+      },
+      "definition": {
+        "de": "Andere Standardsituation. Bitte Kommentar ergänzen.",
+        "en": "Other set piece. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:turnover.none",
+      "facet": "turnover",
+      "label": {
+        "de": "Kein Ballgewinn",
+        "en": "No turnover",
+        "sv": "Ingen bollvinst",
+        "fi": "Ei pallonriistoa",
+        "cs": "Bez zisku míčku"
+      },
+      "definition": {
+        "de": "Angriff entstand nicht aus einem Ballgewinn (z. B. eigener Aufbau, Standard).",
+        "en": "The attack did not result from a turnover (e.g. own build-up, set piece)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:turnover.defensive",
+      "facet": "turnover",
+      "label": {
+        "de": "Eigenes Drittel",
+        "en": "Defensive third",
+        "sv": "Egen tredjedel",
+        "fi": "Oma kolmannes",
+        "cs": "Obranná třetina"
+      },
+      "definition": {
+        "de": "Ballgewinn im eigenen Drittel.",
+        "en": "Ball won in the own third."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Defensive zone",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover.middle",
+      "facet": "turnover",
+      "label": {
+        "de": "Mittelzone",
+        "en": "Middle third",
+        "sv": "Mittzon",
+        "fi": "Keskialue",
+        "cs": "Střední pásmo"
+      },
+      "definition": {
+        "de": "Ballgewinn im mittleren Drittel.",
+        "en": "Ball won in the middle third."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Neutral zone",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover.offensive",
+      "facet": "turnover",
+      "label": {
+        "de": "Angriffsdrittel",
+        "en": "Offensive third",
+        "sv": "Anfallstredjedel",
+        "fi": "Hyökkäyskolmannes",
+        "cs": "Útočná třetina"
+      },
+      "definition": {
+        "de": "Ballgewinn im gegnerischen Drittel (Fußball: High Turnover).",
+        "en": "Ball won in the opponent third (football: high turnover)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Offensive zone",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.none",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Kein Ballgewinn",
+        "en": "No turnover",
+        "sv": "Ingen bollvinst",
+        "fi": "Ei pallonriistoa",
+        "cs": "Bez zisku míčku"
+      },
+      "definition": {
+        "de": "Angriff entstand nicht aus einem Ballgewinn im Spiel (z. B. eigener Aufbau).",
+        "en": "The attack did not result from a turnover in play (e.g. own build-up)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:turnover_action.restart",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Spielfortsetzung",
+        "en": "Restart",
+        "sv": "Spelstart",
+        "fi": "Pelin uudelleenaloitus",
+        "cs": "Navázání hry"
+      },
+      "definition": {
+        "de": "Ballbesitz durch Freischlag, Einschlag oder Bully.",
+        "en": "Possession from a free hit, hit-in or face-off."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Free hit or hit-in / Face-off",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.opponent_error",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Ballverlust Gegner",
+        "en": "Opponent loss of control",
+        "sv": "Motståndarens bolltapp",
+        "fi": "Vastustajan pallonmenetys",
+        "cs": "Ztráta míčku soupeře"
+      },
+      "definition": {
+        "de": "Gegner verliert den Ball ohne direkte Einwirkung, z. B. Annahmefehler.",
+        "en": "The opponent loses the ball without direct influence, e.g. a failed reception."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Possession (opponent's loss of control)",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.interception",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Abgefangener Pass",
+        "en": "Interception",
+        "sv": "Brytning",
+        "fi": "Syötönkatko",
+        "cs": "Zachycená přihrávka"
+      },
+      "definition": {
+        "de": "Pass des Gegners wird abgefangen oder zugestellt.",
+        "en": "An opponent pass is intercepted or cut off."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Interception or cover",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.duel",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Zweikampf",
+        "en": "Duel",
+        "sv": "Närkamp",
+        "fi": "Kaksinkamppailu",
+        "cs": "Souboj"
+      },
+      "definition": {
+        "de": "Ballgewinn im direkten Zweikampf.",
+        "en": "Ball won in a direct duel."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Duel",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.blocked_shot",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Geblockter Schuss",
+        "en": "Blocked shot",
+        "sv": "Blockerat skott",
+        "fi": "Blokattu laukaus",
+        "cs": "Zblokovaná střela"
+      },
+      "definition": {
+        "de": "Ballgewinn nach geblocktem Schuss des Gegners.",
+        "en": "Ball won after blocking an opponent shot."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Blocked shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.pressure",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Druck",
+        "en": "Pressure",
+        "sv": "Press",
+        "fi": "Paine",
+        "cs": "Napadání"
+      },
+      "definition": {
+        "de": "Gegner spielt unter Druck einen Fehlpass oder verliert den Ball.",
+        "en": "Under pressure, the opponent misplaces a pass or loses the ball."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.steal",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Ball abgenommen",
+        "en": "Steal",
+        "sv": "Bollen tagen",
+        "fi": "Pallonriisto mailalta",
+        "cs": "Odebraný míček"
+      },
+      "definition": {
+        "de": "Ball wird dem Gegner aktiv vom Schläger gespielt.",
+        "en": "The ball is actively taken off the opponent's stick."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Steal",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.loose_ball",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Erster am Ball",
+        "en": "First to the ball",
+        "sv": "Först på bollen",
+        "fi": "Ensimmäisenä pallolla",
+        "cs": "První u míčku"
+      },
+      "definition": {
+        "de": "Ballgewinn durch schnelleres Erreichen eines freien Balls.",
+        "en": "Ball won by reaching a loose ball first."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "First to the ball",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:turnover_action.goalie",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Torhüter",
+        "en": "Goalkeeper",
+        "sv": "Målvakt",
+        "fi": "Maalivahti",
+        "cs": "Brankář"
+      },
+      "definition": {
+        "de": "Ballbesitz durch gefangenen Ball oder Abwurf des eigenen Torhüters.",
+        "en": "Possession through a caught ball or throw-out by the own goalkeeper."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:turnover_action.other",
+      "facet": "turnover_action",
+      "label": {
+        "de": "Sonstiger Ballgewinn",
+        "en": "Other",
+        "sv": "Annan bollvinst",
+        "fi": "Muu pallonriisto",
+        "cs": "Jiný zisk míčku"
+      },
+      "definition": {
+        "de": "Andere Art. Bitte Kommentar ergänzen.",
+        "en": "Other type. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Other",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pass.none",
+      "facet": "pass",
+      "label": {
+        "de": "Ohne Vorlage",
+        "en": "Unassisted",
+        "sv": "Utan passning",
+        "fi": "Ilman syöttöä",
+        "cs": "Bez přihrávky"
+      },
+      "definition": {
+        "de": "Einzelaktion, kein Pass unmittelbar vor dem Abschluss.",
+        "en": "Individual action, no pass immediately before the shot."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:pass.royal_road",
+      "facet": "pass",
+      "label": {
+        "de": "Querpass durch den Slot",
+        "en": "Royal road pass",
+        "sv": "Tvärpassning genom slottet",
+        "fi": "Poikittaissyöttö maalin edestä",
+        "cs": "Přihrávka přes osu před brankou"
+      },
+      "definition": {
+        "de": "Pass, der die gedachte Mittellinie zwischen den Toren vor dem Tor kreuzt und den Torhüter zur Querbewegung zwingt.",
+        "en": "Pass that crosses the imaginary centre line between the goals in front of the net and forces the goalkeeper to move laterally."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Shot from cross-pass",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pass.cutback",
+      "facet": "pass",
+      "label": {
+        "de": "Rückpass von der Grundlinie",
+        "en": "Cut-back",
+        "sv": "Inspel bakåt från kortlinjen",
+        "fi": "Takaisinveto päätyrajalta",
+        "cs": "Zpětná přihrávka od zadní čáry"
+      },
+      "definition": {
+        "de": "Pass von der Grundlinie oder Torlinie zurück in den Rückraum.",
+        "en": "Pass from the end line or goal line back into the area behind."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:pass.behind_net",
+      "facet": "pass",
+      "label": {
+        "de": "Pass von hinter dem Tor",
+        "en": "Pass from behind the net",
+        "sv": "Passning bakom målet",
+        "fi": "Syöttö maalin takaa",
+        "cs": "Přihrávka zpoza branky"
+      },
+      "definition": {
+        "de": "Pass aus dem Raum hinter dem Tor vor das Tor.",
+        "en": "Pass from the area behind the goal to the front of the goal."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Shot from a pass from behind the goal line",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pass.through",
+      "facet": "pass",
+      "label": {
+        "de": "Steilpass",
+        "en": "Through pass",
+        "sv": "Djupledspassning",
+        "fi": "Syvyyssyöttö",
+        "cs": "Přihrávka do běhu"
+      },
+      "definition": {
+        "de": "Pass in die Tiefe hinter die Abwehr, häufig vor Durchbrüchen.",
+        "en": "Pass into depth behind the defence, often before breakaways."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:pass.lateral",
+      "facet": "pass",
+      "label": {
+        "de": "Seitlicher Pass",
+        "en": "Lateral pass",
+        "sv": "Sidledspassning",
+        "fi": "Sivuttaissyöttö",
+        "cs": "Boční přihrávka"
+      },
+      "definition": {
+        "de": "Pass parallel zur Grundlinie, ohne den Slot zu kreuzen.",
+        "en": "Pass parallel to the end line without crossing the slot."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:pass.other",
+      "facet": "pass",
+      "label": {
+        "de": "Sonstige Vorlage",
+        "en": "Other pass",
+        "sv": "Annan passning",
+        "fi": "Muu syöttö",
+        "cs": "Jiná přihrávka"
+      },
+      "definition": {
+        "de": "Andere Passart. Bitte Kommentar ergänzen.",
+        "en": "Other pass type. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:shot.slap",
+      "facet": "shot",
+      "label": {
+        "de": "Schlagschuss",
+        "en": "Slap shot",
+        "sv": "Slagskott",
+        "fi": "Lyöntilaukaus",
+        "cs": "Střela golfem"
+      },
+      "definition": {
+        "de": "Schuss mit Ausholbewegung, bei dem der Schläger den Ball aus dem Schwung trifft.",
+        "en": "Shot with a backswing in which the stick hits the ball from the swing."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Slap shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.drag",
+      "facet": "shot",
+      "label": {
+        "de": "Schlenzer",
+        "en": "Drag shot",
+        "sv": "Dragskott",
+        "fi": "Vetolaukaus",
+        "cs": "Střela tahem"
+      },
+      "definition": {
+        "de": "Ball wird ohne Ausholen am Schläger geführt und durch eine Zugbewegung beschleunigt.",
+        "en": "The ball is carried on the blade without a backswing and accelerated by a pulling motion."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Drag shot",
+          "match": "narrowMatch"
+        },
+        {
+          "scheme": "kihu2016",
+          "label": "Sweeper",
+          "match": "narrowMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.drag.curve",
+      "facet": "shot",
+      "label": {
+        "de": "Schlenzer aus dem Bogenlauf",
+        "en": "Drag shot from curved run",
+        "sv": "Dragskott ur båge",
+        "fi": "Vetolaukaus kaarresta",
+        "cs": "Střela tahem z oblouku"
+      },
+      "definition": {
+        "de": "Schlenzer, bei dem der Schütze den Ball in einem Bogen am Schläger mitführt und aus dieser Bewegung heraus abschließt. Ein Schlenzer aus dem Stand zählt hierzu, weil der Ball dabei in einem sehr kurzen Bogen geführt wird.",
+        "en": "Drag shot in which the shooter carries the ball in a curve on the blade and shoots out of this motion. A drag shot from a standing position counts here, as the ball is carried in a very short curve."
+      },
+      "broader": "fb:shot.drag",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Sweeper",
+          "match": "exactMatch"
+        }
+      ],
+      "altLabels": [
+        {
+          "de": "Sweeper",
+          "en": "Sweeper"
+        },
+        {
+          "de": "Schlenzer aus dem Stand"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.drag.straight",
+      "facet": "shot",
+      "label": {
+        "de": "Schlenzer aus geradlinigem Lauf",
+        "en": "Drag shot from straight run",
+        "sv": "Dragskott ur rak löpning",
+        "fi": "Vetolaukaus suoraan",
+        "cs": "Střela tahem z přímého pohybu"
+      },
+      "definition": {
+        "de": "Schlenzer, bei dem der Schütze den Ball auf einer geraden Linie mitführt und ohne Bogen abschließt.",
+        "en": "Drag shot in which the shooter carries the ball in a straight line and shoots without a curve."
+      },
+      "broader": "fb:shot.drag",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Drag shot",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.wrist",
+      "facet": "shot",
+      "label": {
+        "de": "Handgelenkschuss",
+        "en": "Wrist shot",
+        "sv": "Handledsskott",
+        "fi": "Rannelaukaus",
+        "cs": "Střela zápěstím"
+      },
+      "definition": {
+        "de": "Ball wird ohne Ausholen und ohne lange Ballführung kurz aus dem Handgelenk geschossen.",
+        "en": "The ball is shot briefly from the wrist, without a backswing and without carrying it for long."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:shot.wrist.snap",
+      "facet": "shot",
+      "label": {
+        "de": "Schneller Handgelenkschuss",
+        "en": "Snap shot",
+        "sv": "Snabbt handledsskott",
+        "fi": "Nopea rannelaukaus",
+        "cs": "Rychlá střela zápěstím"
+      },
+      "definition": {
+        "de": "Sehr kurzer, explosiver Handgelenkschuss, oft direkt nach der Annahme.",
+        "en": "Very short, explosive wrist shot, often directly after receiving the ball."
+      },
+      "broader": "fb:shot.wrist",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Fast wrist / snap shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.wrist.pure",
+      "facet": "shot",
+      "label": {
+        "de": "Klassischer Handgelenkschuss",
+        "en": "Pure wrist shot",
+        "sv": "Klassiskt handledsskott",
+        "fi": "Perinteinen rannelaukaus",
+        "cs": "Klasická střela zápěstím"
+      },
+      "definition": {
+        "de": "Handgelenkschuss mit kurzer, kontrollierter Ballführung.",
+        "en": "Wrist shot with a short, controlled carry of the ball."
+      },
+      "broader": "fb:shot.wrist",
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Pure wrist shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:shot.none",
+      "facet": "shot",
+      "label": {
+        "de": "Keine Schussbewegung",
+        "en": "No shot motion",
+        "sv": "Ingen skottrörelse",
+        "fi": "Ei laukausliikettä",
+        "cs": "Bez střeleckého pohybu"
+      },
+      "definition": {
+        "de": "Ball wird ohne eigentlichen Schuss ins Tor gebracht, z. B. abgefälscht, eingeschoben oder per Zorro eingelegt.",
+        "en": "The ball goes in without an actual shot, e.g. deflected, poked in or placed with a zorro."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:shot.other",
+      "facet": "shot",
+      "label": {
+        "de": "Sonstige Schusstechnik",
+        "en": "Other technique",
+        "sv": "Annan skotteknik",
+        "fi": "Muu laukaustekniikka",
+        "cs": "Jiná technika střely"
+      },
+      "definition": {
+        "de": "Andere Technik. Bitte Kommentar ergänzen.",
+        "en": "Other technique. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.controlled",
+      "facet": "finish",
+      "label": {
+        "de": "Aus der Ballführung",
+        "en": "From possession",
+        "sv": "Ur bollinnehav",
+        "fi": "Pallonhallinnasta",
+        "cs": "Z vedení míčku"
+      },
+      "definition": {
+        "de": "Abschluss nach Ballannahme oder aus dem Dribbling.",
+        "en": "Shot after receiving the ball or out of a dribble."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.one_timer",
+      "facet": "finish",
+      "label": {
+        "de": "Direktabnahme",
+        "en": "One-timer",
+        "sv": "Direktskott",
+        "fi": "Suoraan syötöstä",
+        "cs": "Střela z první"
+      },
+      "definition": {
+        "de": "Ball wird ohne Annahme direkt aus dem Pass verwertet.",
+        "en": "The ball is converted directly from the pass without receiving it."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.volley",
+      "facet": "finish",
+      "label": {
+        "de": "Volley",
+        "en": "Volley",
+        "sv": "Volley",
+        "fi": "Ilmasta",
+        "cs": "Z voleje"
+      },
+      "definition": {
+        "de": "Ball wird aus der Luft verwertet.",
+        "en": "The ball is converted out of the air."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Volley",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:finish.rebound",
+      "facet": "finish",
+      "label": {
+        "de": "Nachschuss",
+        "en": "Rebound",
+        "sv": "Retur",
+        "fi": "Irtopallo",
+        "cs": "Dorážka"
+      },
+      "definition": {
+        "de": "Verwertung eines Abprallers nach Torhüterparade oder Pfosten.",
+        "en": "Conversion of a rebound after a goalkeeper save or off the post."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Rebound",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:finish.deflection",
+      "facet": "finish",
+      "label": {
+        "de": "Ablenkung",
+        "en": "Deflection / tip-in",
+        "sv": "Styrning",
+        "fi": "Ohjaus",
+        "cs": "Tečování"
+      },
+      "definition": {
+        "de": "Angreifer lenkt einen Schuss oder Pass gezielt ab.",
+        "en": "An attacker deliberately redirects a shot or pass."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Deflection",
+          "match": "exactMatch"
+        },
+        {
+          "scheme": "kihu2016",
+          "label": "Steered or deflected shot in front of goal",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:finish.deke",
+      "facet": "finish",
+      "label": {
+        "de": "Ausspielen",
+        "en": "Deke",
+        "sv": "Finta målvakten",
+        "fi": "Maalivahdin harhautus",
+        "cs": "Obejití brankáře"
+      },
+      "definition": {
+        "de": "Torhüter wird mit Finte ausgespielt, Ball wird ins Tor geschoben.",
+        "en": "The goalkeeper is beaten with a feint and the ball is pushed into the goal."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Feint / dribble against goalkeeper",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:finish.wraparound",
+      "facet": "finish",
+      "label": {
+        "de": "Ums Tor",
+        "en": "Wraparound",
+        "sv": "Runt målet",
+        "fi": "Maalin ympäri",
+        "cs": "Objetí branky"
+      },
+      "definition": {
+        "de": "Angreifer umläuft das Tor und schließt von der Seite ab.",
+        "en": "The attacker goes around the goal and finishes from the side."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.zorro",
+      "facet": "finish",
+      "label": {
+        "de": "Zorro",
+        "en": "Airhook / Zorro",
+        "sv": "Zorro",
+        "fi": "Zorro",
+        "cs": "Zorro"
+      },
+      "definition": {
+        "de": "Ball wird auf der Kelle von hinter dem Tor über die Latte eingelegt.",
+        "en": "The ball is lifted on the blade from behind the goal and placed over the crossbar."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Zorro / oldtimer from behind goal",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:finish.other",
+      "facet": "finish",
+      "label": {
+        "de": "Sonstige Abschlusssituation",
+        "en": "Other",
+        "sv": "Annan avslutningssituation",
+        "fi": "Muu viimeistelytilanne",
+        "cs": "Jiná situace zakončení"
+      },
+      "definition": {
+        "de": "Andere Situation. Bitte Kommentar ergänzen.",
+        "en": "Other situation. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:zone.slot",
+      "facet": "zone",
+      "label": {
+        "de": "Slot",
+        "en": "Slot",
+        "sv": "Slottet",
+        "fi": "Maalin edusta",
+        "cs": "Prostor před brankou"
+      },
+      "definition": {
+        "de": "Zentraler Raum direkt vor dem Tor (High-Danger-Bereich).",
+        "en": "Central area directly in front of the goal (high-danger area)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Best scoring area (triangle up to ~8 m)",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:zone.halfspace",
+      "facet": "zone",
+      "label": {
+        "de": "Halbraum",
+        "en": "Half-space",
+        "sv": "Halvyta",
+        "fi": "Puoliväli",
+        "cs": "Polovina prostoru"
+      },
+      "definition": {
+        "de": "Raum seitlich des Slots in mittlerer Distanz.",
+        "en": "Area beside the slot at medium distance."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:zone.distance",
+      "facet": "zone",
+      "label": {
+        "de": "Distanz",
+        "en": "Long range",
+        "sv": "Distans",
+        "fi": "Kaukaa",
+        "cs": "Z dálky"
+      },
+      "definition": {
+        "de": "Abschluss aus größerer Entfernung, zentral oder halbseitig.",
+        "en": "Shot from a longer distance, central or from the half-space."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:zone.sharp_angle",
+      "facet": "zone",
+      "label": {
+        "de": "Spitzer Winkel",
+        "en": "Sharp angle",
+        "sv": "Snäv vinkel",
+        "fi": "Ahdas kulma",
+        "cs": "Ostrý úhel"
+      },
+      "definition": {
+        "de": "Abschluss nahe der Grundlinie aus spitzem Winkel.",
+        "en": "Shot from a sharp angle close to the end line."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Shot breaking in from side or corner",
+          "match": "closeMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:zone.behind_goal",
+      "facet": "zone",
+      "label": {
+        "de": "Hinter dem Tor",
+        "en": "Behind the goal",
+        "sv": "Bakom målet",
+        "fi": "Maalin takaa",
+        "cs": "Za brankou"
+      },
+      "definition": {
+        "de": "Abschluss aus dem Raum hinter dem Tor (z. B. Zorro).",
+        "en": "Shot from the area behind the goal (e.g. zorro)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:pressure.none",
+      "facet": "pressure",
+      "label": {
+        "de": "Kein Druck",
+        "en": "No pressure",
+        "sv": "Ingen press",
+        "fi": "Ei painetta",
+        "cs": "Bez tlaku"
+      },
+      "definition": {
+        "de": "Nächster Verteidiger etwa 2 m oder weiter entfernt.",
+        "en": "Nearest defender about 2 m or further away."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "No pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pressure.low",
+      "facet": "pressure",
+      "label": {
+        "de": "Geringer Druck",
+        "en": "Small pressure",
+        "sv": "Lite press",
+        "fi": "Vähän painetta",
+        "cs": "Malý tlak"
+      },
+      "definition": {
+        "de": "Ein Verteidiger in etwa 1 m Entfernung.",
+        "en": "One defender about 1 m away."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Small pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pressure.moderate",
+      "facet": "pressure",
+      "label": {
+        "de": "Mittlerer Druck",
+        "en": "Moderate pressure",
+        "sv": "Måttlig press",
+        "fi": "Kohtalainen paine",
+        "cs": "Střední tlak"
+      },
+      "definition": {
+        "de": "Ein Verteidiger direkt am Schützen, stört den Abschluss.",
+        "en": "One defender right at the shooter, disturbing the shot."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Moderate pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:pressure.high",
+      "facet": "pressure",
+      "label": {
+        "de": "Hoher Druck",
+        "en": "High pressure",
+        "sv": "Hög press",
+        "fi": "Kova paine",
+        "cs": "Vysoký tlak"
+      },
+      "definition": {
+        "de": "Zwei oder mehr Verteidiger direkt am Schützen.",
+        "en": "Two or more defenders right at the shooter."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "High pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.screen",
+      "facet": "tag",
+      "label": {
+        "de": "Sichtbehinderung",
+        "en": "Screen",
+        "sv": "Skymning",
+        "fi": "Maskaus",
+        "cs": "Clonění"
+      },
+      "definition": {
+        "de": "Torhüter hatte durch Spieler keine freie Sicht auf den Ball.",
+        "en": "Players blocked the goalkeeper's view of the ball."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Screened shot",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.defender_deflection",
+      "facet": "tag",
+      "label": {
+        "de": "Abgefälscht durch Verteidiger",
+        "en": "Defender deflection",
+        "sv": "Styrd av försvarare",
+        "fi": "Puolustajan ohjaama",
+        "cs": "Tečováno obráncem"
+      },
+      "definition": {
+        "de": "Ball wurde von einem verteidigenden Spieler unhaltbar abgefälscht.",
+        "en": "The ball was deflected unstoppably by a defending player."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:tag.bad_change",
+      "facet": "tag",
+      "label": {
+        "de": "Wechselfehler Gegner",
+        "en": "Bad change (opponent)",
+        "sv": "Felbyte motståndare",
+        "fi": "Vastustajan vaihtovirhe",
+        "cs": "Chyba při střídání soupeře"
+      },
+      "definition": {
+        "de": "Tor entsteht, während oder weil der Gegner fehlerhaft wechselt.",
+        "en": "The goal happens during or because of a faulty line change by the opponent."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:tag.breakaway",
+      "facet": "tag",
+      "label": {
+        "de": "Durchbruch",
+        "en": "Breakaway",
+        "sv": "Friläge",
+        "fi": "Läpiajo",
+        "cs": "Únik"
+      },
+      "definition": {
+        "de": "Angreifer läuft allein auf den Torhüter zu.",
+        "en": "The attacker runs alone towards the goalkeeper."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Breakaway",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.goalie_out",
+      "facet": "tag",
+      "label": {
+        "de": "Torhüter außer Position",
+        "en": "Goalie out of position",
+        "sv": "Målvakt ur position",
+        "fi": "Maalivahti pois paikaltaan",
+        "cs": "Brankář mimo pozici"
+      },
+      "definition": {
+        "de": "Torhüter war nicht in Grundposition (z. B. nach Parade, Ausflug).",
+        "en": "The goalkeeper was not in basic position (e.g. after a save, after leaving the crease)."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:tag.empty_net",
+      "facet": "tag",
+      "label": {
+        "de": "Ins leere Tor",
+        "en": "Empty net",
+        "sv": "I tom bur",
+        "fi": "Tyhjään maaliin",
+        "cs": "Do prázdné branky"
+      },
+      "definition": {
+        "de": "Das gegnerische Tor war beim Treffer leer, weil der Gegner seinen Torhüter herausgenommen hatte. Immer setzen, auch zusätzlich zu 5 gegen 6 oder bei Gleichzahl auf dem Feld.",
+        "en": "The opponent's goal was empty when the goal was scored because the opponent had pulled its goalkeeper. Always set, also in addition to 5 on 6 or at even strength on court."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:tag.own_net_empty",
+      "facet": "tag",
+      "label": {
+        "de": "Eigenes Tor leer",
+        "en": "Own net empty",
+        "sv": "Egen bur tom",
+        "fi": "Oma maali tyhjä",
+        "cs": "Vlastní branka prázdná"
+      },
+      "definition": {
+        "de": "Das torschießende Team spielte beim Treffer ohne Torhüter. Immer setzen, auch zusätzlich zu 6 gegen 5 oder 6 gegen 4, oder wenn ein bestraftes Team trotz Strafe den Torhüter herausgenommen hat.",
+        "en": "The scoring team played without a goalkeeper when scoring. Always set, also in addition to 6 on 5 or 6 on 4, or when a penalised team has pulled its goalkeeper despite the penalty."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:tag.own_goal",
+      "facet": "tag",
+      "label": {
+        "de": "Eigentor",
+        "en": "Own goal",
+        "sv": "Självmål",
+        "fi": "Oma maali",
+        "cs": "Vlastní gól"
+      },
+      "definition": {
+        "de": "Ball wurde von einem verteidigenden Spieler ins eigene Tor befördert.",
+        "en": "The ball was put into their own goal by a defending player."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Own goal",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.lateral_movement",
+      "facet": "tag",
+      "label": {
+        "de": "Querbewegung (East-West)",
+        "en": "East-west movement",
+        "sv": "Sidledsrörelse (east-west)",
+        "fi": "Sivuttaisliike (east-west)",
+        "cs": "Boční pohyb (east-west)"
+      },
+      "definition": {
+        "de": "Schütze bewegt sich vor oder während des Abschlusses quer zum Tor und zwingt den Torhüter zum Mitverschieben. Im Eishockey als „east-west movement“ einer der stärksten Faktoren für Tore. Ein Querpass durch den Slot wird über die Facette Letzte Vorlage erfasst.",
+        "en": "The shooter moves across the goal before or while shooting, forcing the goalkeeper to shift. In ice hockey, east-west movement is one of the strongest factors for goals. A cross-slot pass is captured in the facet last pass."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Shot after lateral movement",
+          "match": "exactMatch"
+        }
+      ],
+      "altLabels": [
+        {
+          "de": "Seitwärtsbewegung",
+          "en": "Lateral movement"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.rush",
+      "facet": "tag",
+      "label": {
+        "de": "Abschluss aus dem Lauf",
+        "en": "Shot while rushing",
+        "sv": "Skott i fart",
+        "fi": "Laukaus vauhdista",
+        "cs": "Střela z rychlosti"
+      },
+      "definition": {
+        "de": "Schütze schließt in hoher Laufgeschwindigkeit in Richtung Tor ab.",
+        "en": "The shooter finishes at high running speed towards the goal."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Shot while rushing toward goal",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:tag.backhand",
+      "facet": "tag",
+      "label": {
+        "de": "Rückhand",
+        "en": "Backhand",
+        "sv": "Backhand",
+        "fi": "Rysty",
+        "cs": "Bekhend"
+      },
+      "definition": {
+        "de": "Abschluss mit der Rückhandseite des Schlägers; mit jeder Schusstechnik kombinierbar.",
+        "en": "Shot with the backhand side of the blade; combinable with any shot technique."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Backhand",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.none",
+      "facet": "cause",
+      "label": {
+        "de": "Kein erkennbarer Fehler",
+        "en": "No apparent error",
+        "sv": "Inget tydligt fel",
+        "fi": "Ei selvää virhettä",
+        "cs": "Bez zjevné chyby"
+      },
+      "definition": {
+        "de": "Gegentor ohne klaren individuellen oder taktischen Fehler.",
+        "en": "Goal against without a clear individual or tactical error."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:cause.turnover_buildup",
+      "facet": "cause",
+      "label": {
+        "de": "Ballverlust im Aufbau",
+        "en": "Turnover in build-up",
+        "sv": "Bolltapp i uppspelet",
+        "fi": "Pallonmenetys avauksessa",
+        "cs": "Ztráta míčku v rozehrávce"
+      },
+      "definition": {
+        "de": "Ballverlust in der eigenen Hälfte während des Spielaufbaus.",
+        "en": "Loss of possession in the own half during the build-up."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:cause.lost_duel",
+      "facet": "cause",
+      "label": {
+        "de": "Verlorener Zweikampf",
+        "en": "Lost duel",
+        "sv": "Förlorad närkamp",
+        "fi": "Hävitty kaksinkamppailu",
+        "cs": "Prohraný souboj"
+      },
+      "definition": {
+        "de": "Entscheidender Zweikampf wurde verloren.",
+        "en": "A decisive duel was lost."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Lost duel",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.marking",
+      "facet": "cause",
+      "label": {
+        "de": "Zuordnungsfehler",
+        "en": "Marking error",
+        "sv": "Markeringsfel",
+        "fi": "Peittovirhe",
+        "cs": "Chyba v pokrývání"
+      },
+      "definition": {
+        "de": "Gegenspieler war ungedeckt oder Raum unbesetzt.",
+        "en": "An opponent was unmarked or a space was left open."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Poor marking",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.bad_change",
+      "facet": "cause",
+      "label": {
+        "de": "Eigener Wechselfehler",
+        "en": "Bad change (own)",
+        "sv": "Eget felbyte",
+        "fi": "Oma vaihtovirhe",
+        "cs": "Vlastní chyba při střídání"
+      },
+      "definition": {
+        "de": "Gegentor während oder wegen eines eigenen fehlerhaften Wechsels.",
+        "en": "Goal against during or because of an own faulty line change."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:cause.goalie_error",
+      "facet": "cause",
+      "label": {
+        "de": "Torhüterfehler",
+        "en": "Goalie error",
+        "sv": "Målvaktsmisstag",
+        "fi": "Maalivahdin virhe",
+        "cs": "Chyba brankáře"
+      },
+      "definition": {
+        "de": "Haltbarer Ball, der durch einen Torhüterfehler ins Tor ging.",
+        "en": "Stoppable shot that went in because of a goalkeeper error."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:cause.missed_block",
+      "facet": "cause",
+      "label": {
+        "de": "Verpasster Block",
+        "en": "Missed block",
+        "sv": "Missad blockering",
+        "fi": "Epäonnistunut blokki",
+        "cs": "Nezblokovaná střela"
+      },
+      "definition": {
+        "de": "Schuss hätte von einem Verteidiger geblockt werden können.",
+        "en": "A defender could have blocked the shot."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Missed block",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.weak_pressure",
+      "facet": "cause",
+      "label": {
+        "de": "Zu wenig Druck",
+        "en": "Weak pressure",
+        "sv": "För lite press",
+        "fi": "Liian vähän painetta",
+        "cs": "Slabé napadání"
+      },
+      "definition": {
+        "de": "Ballführender Gegner wurde nicht ausreichend unter Druck gesetzt.",
+        "en": "The opponent in possession was not put under sufficient pressure."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Weak pressure",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.ball_protection",
+      "facet": "cause",
+      "label": {
+        "de": "Schwache Ballsicherung",
+        "en": "Poor ball protection",
+        "sv": "Svagt bollskydd",
+        "fi": "Heikko pallonsuojaus",
+        "cs": "Slabé krytí míčku"
+      },
+      "definition": {
+        "de": "Ball wurde durch unzureichende Abschirmung verloren.",
+        "en": "The ball was lost due to insufficient shielding."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Poor ball protection",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.failed_pass",
+      "facet": "cause",
+      "label": {
+        "de": "Misslungener Kurzpass",
+        "en": "Failed short pass",
+        "sv": "Misslyckad kort passning",
+        "fi": "Epäonnistunut lyhyt syöttö",
+        "cs": "Nepovedená krátká přihrávka"
+      },
+      "definition": {
+        "de": "Kurzer Pass kommt nicht an und leitet den Gegenangriff ein.",
+        "en": "A short pass does not arrive and starts the opponent's attack."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null,
+      "notes": {
+        "de": "Abgrenzung zu fb:cause.turnover_buildup: dieser Begriff beschreibt die Aktion, turnover_buildup die Spielphase.",
+        "en": "Distinction from fb:cause.turnover_buildup: this concept describes the action, turnover_buildup the phase of play."
+      },
+      "mappings": [
+        {
+          "scheme": "kihu2016",
+          "label": "Failed short pass",
+          "match": "exactMatch"
+        }
+      ]
+    },
+    {
+      "id": "fb:cause.other",
+      "facet": "cause",
+      "label": {
+        "de": "Sonstige Ursache",
+        "en": "Other cause",
+        "sv": "Annan orsak",
+        "fi": "Muu syy",
+        "cs": "Jiná příčina"
+      },
+      "definition": {
+        "de": "Andere Ursache. Bitte Kommentar ergänzen.",
+        "en": "Other cause. Please add a comment."
+      },
+      "broader": null,
+      "status": "active",
+      "since": "0.1.0",
+      "replacedBy": null
+    }
+  ]
+}

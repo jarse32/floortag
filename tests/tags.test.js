@@ -111,11 +111,11 @@ test('Gegenperspektive: Schuss aufs Tor → Save, geblockt → Block, daneben �
   assert.deepEqual(tagClips(addTag({ code: 'shot', v: 300, team: 'home', outcome: 'off' }), names).map(c => c.code), ['Torschuss BAL']);
 });
 
-test('Gegenperspektive: Ballverlust, Freistoßabwehr, Konterabwehr, Penalty gehalten, Bully verloren', () => {
+test('Gegenperspektive: Ballverlust, Freischlagabwehr, Konterabwehr, Penalty gehalten, Bully verloren', () => {
   setup();
   const codes = t => tagClips(t, names).map(c => c.code);
   assert.deepEqual(codes(addTag({ code: 'turnover', v: 1, team: 'guest' })), ['Ballgewinn TVEH', 'Ballverlust BAL']);
-  assert.deepEqual(codes(addTag({ code: 'free_hit', v: 1, team: 'home', place: 'corner' })), ['Freistoß BAL', 'Freistoßabwehr TVEH']);
+  assert.deepEqual(codes(addTag({ code: 'free_hit', v: 1, team: 'home', place: 'corner' })), ['Freischlag BAL', 'Freischlagabwehr TVEH']);
   assert.deepEqual(codes(addTag({ code: 'counter', v: 1, team: 'home' })), ['Konter BAL', 'Konterabwehr TVEH']);
   assert.deepEqual(codes(addTag({ code: 'penalty_shot', v: 1, team: 'home', outcome: 'miss' })), ['Penalty BAL', 'Penalty gehalten TVEH']);
   assert.deepEqual(codes(addTag({ code: 'penalty_shot', v: 1, team: 'home', outcome: 'goal' })), ['Penalty BAL']);

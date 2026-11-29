@@ -16,12 +16,26 @@ Gemeinsamer Katalog, damit Analysen über Teams, Vereine und Spiele hinweg vergl
 | `shot` | Torschuss | schießendes Team | aufs Tor · daneben · geblockt | Moment | aufs Tor → Save, geblockt → Block |
 | `penalty_shot` | Penalty | schießendes Team | verwandelt · nicht verwandelt | Moment | nicht verwandelt → Penalty gehalten |
 | `faceoff` | Bully | Gewinner (aus dem Ergebnis) | Heim gewinnt · Gast gewinnt · unentschieden; Ort: Mittellinie · Hälfte Heim · Hälfte Gast | Moment | Bully verloren |
-| `free_hit` | Freistoß | ausführendes Team (mit Ball), ohne Spieler | Ecke (Angriffsecke) · außen (seitlich in der Angriffshälfte) · Mitte (Mittelzone) · eigene Hälfte | Moment | Freistoßabwehr (gegen den Ball) |
+| `free_hit` | Freischlag | ausführendes Team (mit Ball), ohne Spieler | Ecke (Angriffsecke) · außen (seitlich in der Angriffshälfte) · Mitte (Mittelzone) · eigene Hälfte | Moment | Freischlagabwehr (gegen den Ball) |
 | `turnover` | Ballgewinn | gewinnendes Team | – | Moment | Ballverlust |
 | `counter` | Konter | konterndes Team | – | Zeitpunkt + Dauer (Standard 10 s) | Konterabwehr |
 | `empty_net` | Torhüter raus | Team ohne Torhüter | – | Phase (Start/Ende) | – |
 | `special` | Besonderes Ereignis | optional | Kommentar (optional) | Moment | – |
 | `goalie` | Torhüter | Team des Torhüters | Spieler = Torhüter | ab dieser Szene (kein Clip) | – |
+
+## Open Floorball Vocabulary
+
+FloorTag nutzt die Begriffe des [Open Floorball Vocabulary](https://github.com/jarse32/Open-Floorball-Vocabulary), wo es passt. Eingebunden ist eine feste Release-Version als Kopie in `web/vocab/` (aktuell 0.1.2), aktualisiert mit `npm run vocab -- v0.1.3`; zur Laufzeit wird nichts von GitHub geladen. Im Export steht der Begriff als Label „Vokabular“ am Clip des handelnden Teams, die Tag-Datei nennt die Version (`vocabulary`).
+
+| Schlüssel | Begriff im Vokabular |
+|---|---|
+| `free_hit` | `fb:setpiece.free_hit` (Freischlag) |
+| `faceoff` | `fb:setpiece.faceoff` |
+| `penalty_shot` | `fb:setpiece.penalty_shot`, im Penaltyschießen `fb:setpiece.shootout` |
+| `counter` | `fb:origin.transition` |
+| `empty_net` | `fb:tag.own_net_empty`; die Spielstärke (z. B. `fb:strength.pp.6v5`) ergibt sich aus der Zählung |
+| `shot` | noch keiner: Torschüsse (aufs Tor · daneben · geblockt) werden Kern des geplanten Schuss-Moduls im Vokabular |
+| `turnover`, `special`, `goalie` | keiner |
 
 Gleichwertige Ausgänge sind bewusst zusammengefasst: verschossen und gehalten beim Penalty, aufs Tor beim Schuss und Save beim Gegner, geblockt beim Schuss und Block beim Gegner.
 
