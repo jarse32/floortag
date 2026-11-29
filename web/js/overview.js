@@ -1,7 +1,7 @@
 // ===== Übersicht: deine Spiele nach Stufen und Spielplan einer Liga =====
 // Datenquelle für „Deine Spiele“ ist der Speicher dieses Browsers (floortag:…, floortag-tags:…, floortag-meta:…).
 // Mit dem Backend (Etappe 4) kommen hier die gemeinsamen Stände dazu; die Stufen-Logik bleibt gleich.
-import { state } from './state.js';
+import { state, ui } from './state.js';
 import { prepareGame } from './game.js';
 import { restore, saveMeta, metaKey } from './storage.js';
 import { STAGES } from './progress.js';
@@ -9,11 +9,21 @@ import { esc, ago } from './format.js';
 import { fetchIndex, getToken } from './publish.js';
 import { gameUrl } from './scenelink.js';
 import { loadVocabulary } from './vocab.js';
-import { setVocabulary } from './goaldesc.js';
+import { setVocabulary, getVocabulary, setAnswer, setRaw, clearDescription, label as vlabel, PROFILES } from './goaldesc.js';
+import { loadOwnGame, goalRows, filterRows, nextOpenRow } from './goallist.js';
+import { goalDescHtml } from './render.js';
+import { saveTags } from './storage.js';
+import { findEvent } from './game.js';
+import { goalSituations } from './stats.js';
+import { hasConsent, giveConsent } from './consent.js';
+import { installTooltips } from './tooltip.js';
+import * as yt from './player.js';
 import { groupByDay, defaultDay, dayRange } from './schedule.js';
 
 const $ = s => document.querySelector(s);
 const view = { tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
+// Reiter „Tore“: Spiele mit Daten, Zeilen aller Tore, offenes und laufendes Tor
+const gl = { loading: null, games: [], rows: [], loaded: null, open: null, current: null, onlyOpen: true, team: '', which: 'all', pending: null };
 
 // ===== Gespeicherte Spiele =====
 function storedGames() {
@@ -169,6 +179,181 @@ function renderRecent(games) {
     </article>`).join('');
 }
 
+// ===== Tore: alle Tore aus allen eigenen Spielen mit Sync =====
+const gkey = g => `${g.gameId}:${g.video}`;
+// Spiel in den Zustand holen (nur wenn es nicht schon geladen ist)
+function ensureLoaded(g) {
+  if (gl.loaded === gkey(g)) return;
+  loadOwnGame(g.data, g.video);
+  gl.loaded = gkey(g);
+}
+function rowsOf(g) {
+  ensureLoaded(g);
+  const m = g.meta || {};
+  return goalRows(ui.vocabProfile).map(r => ({ ...r, key: `${gkey(g)}:${r.eventId}`, game: gkey(g), gameId: g.gameId, video: g.video,
+    home: m.home, guest: m.guest, date: m.date, league: m.league }));
+}
+function rebuildRows(only = null) {
+  gl.rows = gl.games.flatMap(g => (only && gkey(g) !== only ? gl.rows.filter(r => r.game === gkey(g)) : rowsOf(g)));
+}
+async function loadGoals(games) {
+  const list = games.filter(g => g.meta && g.meta.progress.stage >= 1)
+    .sort((a, b) => (b.meta.date || '').localeCompare(a.meta.date || ''));
+  gl.games = [];
+  for (let i = 0; i < list.length; i++) {
+    $('#goalList').innerHTML = `<p class="note">Spiel ${i + 1} von ${list.length} wird geladen …</p>`;
+    try { gl.games.push({ ...list[i], data: await getJson(`api/game.php?id=${list[i].gameId}`) }); } catch (e) { /* Spiel fehlt in der Liste */ }
+  }
+  gl.loaded = null;
+  rebuildRows();
+  const teams = [...new Set(gl.games.flatMap(g => [g.meta.home, g.meta.guest]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  $('#glTeam').innerHTML = '<option value="">Alle Teams</option>' + teams.map(t => `<option ${t === gl.team ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  renderGoals();
+}
+const shownRows = () => filterRows(gl.rows, { onlyOpen: gl.onlyOpen, team: gl.team, which: gl.which, keep: gl.open });
+function renderGoalBar() {
+  const profile = ui.vocabProfile, open = filterRows(gl.rows, { team: gl.team, which: gl.which }).filter(r => !r.done).length;
+  const total = filterRows(gl.rows, { team: gl.team, which: gl.which }).length;
+  $('#glProfile').innerHTML = PROFILES.map(p => `<button data-gl-profile="${p}" aria-pressed="${p === profile}">${esc(vlabel(p))}</button>`).join('');
+  $('#glOpen').innerHTML = [[true, `Noch offen (${open})`], [false, `Alle (${total})`]]
+    .map(([k, l]) => `<button data-gl-only="${k}" aria-pressed="${gl.onlyOpen === k}">${esc(l)}</button>`).join('');
+  $('#glWhich').hidden = !gl.team;
+  $('#glWhich').innerHTML = [['all', 'Tore und Gegentore'], ['for', 'Nur Tore'], ['against', 'Nur Gegentore']]
+    .map(([k, l]) => `<button data-gl-which="${k}" aria-pressed="${gl.which === k}">${l}</button>`).join('');
+}
+function renderGoals() {
+  renderGoalBar();
+  if (!getVocabulary()) { $('#goalList').innerHTML = '<p class="ov-empty">Das Vokabular für die Torbeschreibung ließ sich nicht laden.</p>'; return; }
+  if (!gl.games.length) { $('#goalList').innerHTML = '<p class="ov-empty">Noch kein Spiel mit Sync in diesem Browser. Sobald Drittelgrenzen gesetzt sind, erscheinen die Tore hier.</p>'; return; }
+  const rows = shownRows(), profile = vlabel(ui.vocabProfile);
+  if (!rows.length) {
+    $('#goalList').innerHTML = `<p class="ov-empty">${gl.onlyOpen ? `Alle Tore dieser Auswahl sind für ${esc(profile)} beschrieben. ✓` : 'Keine Tore in dieser Auswahl.'}</p>`;
+    return;
+  }
+  // Beschreibung des offenen Tors braucht dessen Spiel im Zustand
+  const openRow = rows.find(r => r.key === gl.open);
+  let editor = '';
+  if (openRow) {
+    ensureLoaded(gl.games.find(g => gkey(g) === openRow.game));
+    const next = nextOpenRow(filterRows(gl.rows, { team: gl.team, which: gl.which }), openRow.key);
+    editor = `<div class="gl-edit" data-row="${openRow.eventId}">${goalDescHtml(findEvent(openRow.eventId), goalSituations(), { nav: false })}
+      <div class="gl-more">
+        ${next ? '<button class="btn small" data-gl-next data-kbd="G">Nächstes offenes Tor</button>' : `<span class="gl-state ok">Alle Tore dieser Auswahl für ${esc(profile)} beschrieben ✓</span>`}
+        <a class="btn small ghost" href="${esc(gameUrl(openRow.gameId, openRow.video))}&modus=analyse">Im Spiel öffnen</a>
+      </div></div>`;
+  }
+  const groups = [];
+  for (const r of rows) {
+    if (!groups.length || groups[groups.length - 1].game !== r.game) groups.push({ game: r.game, rows: [] });
+    groups[groups.length - 1].rows.push(r);
+  }
+  $('#goalList').innerHTML = groups.map(({ rows: rs }) => {
+    const f = rs[0];
+    return `<section class="gl-game">
+      <h3>${esc(f.home || '')} <span class="score">${esc((gl.games.find(g => gkey(g) === f.game).meta || {}).result || '')}</span> ${esc(f.guest || '')}
+        <small>${esc(shortDate(f.date))}${f.league ? ` · ${esc(f.league)}` : ''}</small>
+        <a href="${esc(gameUrl(f.gameId, f.video))}&modus=analyse">Spiel öffnen</a></h3>
+      ${rs.map(r => {
+        const state_ = r.done ? `<span class="gl-state ok">${esc(vlabel(r.reached))} ✓</span>`
+          : `<span class="gl-state" title="Für ${esc(profile)} fehlt: ${esc(r.open.join(', '))}">${r.reached ? `${esc(vlabel(r.reached))} ✓ · ` : ''}${r.open.length} offen</span>`;
+        const sub = [r.sub, ...r.situation, r.start == null ? 'ohne Zeit im Video' : ''].filter(Boolean).join(' · ');
+        return `<article class="gl-row ${r.key === gl.current ? 'current' : ''}">
+          <button class="gl-head" data-gl-open="${esc(r.key)}" aria-expanded="${r.key === gl.open}">
+            <span class="gl-time">${esc(r.periodLabel)} ${esc(r.time)}</span>
+            <span><span class="gl-score">${esc(r.score)}</span>${esc(r.text)}${sub ? `<span class="gl-sub">${esc(sub)}</span>` : ''}</span>
+            ${state_}
+          </button>
+          ${r.key === gl.open ? editor : ''}
+        </article>`;
+      }).join('')}
+    </section>`;
+  }).join('');
+}
+function openGoal(key, { play = true } = {}) {
+  const r = gl.rows.find(x => x.key === key);
+  if (!r) return;
+  gl.open = key;
+  renderGoals();
+  if (play) playGoal(r);
+  const el = document.querySelector(`[data-gl-open="${CSS.escape(key)}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+// Szene ab Vorlauf abspielen; vor der YouTube-Zustimmung wird nichts geladen
+function playGoal(r) {
+  gl.current = r.key;
+  $('#glNow').textContent = r.start == null ? `${r.score} ${r.text}: Dieses Tor hat noch keine Zeit im Video.` : `${r.score} ${r.text} · ${r.home || ''} – ${r.guest || ''}`;
+  document.querySelectorAll('.gl-row').forEach(el => el.classList.toggle('current', el.querySelector('[data-gl-open]').dataset.glOpen === r.key));
+  if (r.start == null) return;
+  if (!hasConsent()) { gl.pending = { video: r.video, t: r.start }; $('#playerEmpty').hidden = true; $('#consent').hidden = false; }
+  else if (!yt.isReady()) { gl.pending = { video: r.video, t: r.start }; yt.loadVideo(r.video); }
+  else yt.playAt(r.video, r.start);
+}
+// Nach einer Änderung speichern und die Zeilen dieses Spiels neu berechnen
+function commitGoal() {
+  saveTags();
+  rebuildRows(gl.loaded);
+  renderGoals();
+}
+function openRowOf(el) {
+  const r = gl.rows.find(x => x.key === gl.open);
+  if (!r || !el.closest('[data-row]')) return null;
+  ensureLoaded(gl.games.find(g => gkey(g) === r.game));
+  return r;
+}
+function setupGoals() {
+  yt.initPlayer('player', {
+    onLoad: () => { $('#playerEmpty').hidden = true; $('#consent').hidden = true; $('.gl-video').classList.add('active'); },
+    onReady: () => { if (gl.pending) { const p = gl.pending; gl.pending = null; yt.playAt(p.video, p.t); } }
+  });
+  $('#consentBtn').addEventListener('click', () => {
+    giveConsent($('#consentRemember').checked);
+    if (gl.pending) yt.loadVideo(gl.pending.video);
+  });
+  $('#goalsPanel').addEventListener('click', e => {
+    const t = e.target;
+    const head = t.closest('[data-gl-open]');
+    if (head) { const k = head.dataset.glOpen; if (gl.open === k) { gl.open = null; renderGoals(); } else openGoal(k); return; }
+    const pr = t.closest('[data-gl-profile], [data-gd-profile]');
+    if (pr) {
+      ui.vocabProfile = pr.dataset.glProfile || pr.dataset.gdProfile;
+      try { localStorage.setItem('floortag:vocab-profile', ui.vocabProfile); } catch (err) { /* ignorieren */ }
+      rebuildRows(); renderGoals(); return;
+    }
+    const only = t.closest('[data-gl-only]');
+    if (only) { gl.onlyOpen = only.dataset.glOnly === 'true'; renderGoals(); return; }
+    const which = t.closest('[data-gl-which]');
+    if (which) { gl.which = which.dataset.glWhich; renderGoals(); return; }
+    if (t.closest('[data-gl-next]')) { nextGoal(); return; }
+    const seek = t.closest('[data-gl-seek]');
+    if (seek) { if (yt.isReady()) yt.seek(yt.now() + Number(seek.dataset.glSeek)); return; }
+    if (t.closest('[data-gl-again]')) { const r = gl.rows.find(x => x.key === gl.current); if (r) playGoal(r); return; }
+    const gd = t.closest('[data-gd]');
+    if (gd && openRowOf(gd)) { setAnswer(Number(gd.closest('[data-row]').dataset.row), gd.dataset.gd, gd.dataset.gdv || null); commitGoal(); return; }
+    if (t.closest('[data-gd-clear]') && openRowOf(t)) {
+      if (confirm('Die Beschreibung dieses Tors löschen?')) { clearDescription(Number(t.closest('[data-row]').dataset.row)); commitGoal(); }
+    }
+  });
+  $('#goalsPanel').addEventListener('change', e => {
+    if (e.target.id === 'glTeam') { gl.team = e.target.value; gl.which = 'all'; renderGoals(); return; }
+    const raw = e.target.closest('[data-gd-raw]');
+    if (raw && openRowOf(raw)) { setRaw(Number(raw.closest('[data-row]').dataset.row), raw.dataset.gdRaw, raw.value); commitGoal(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (view.tab !== 'goals' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'g') nextGoal();
+    else if (k === 'j' && yt.isReady()) yt.seek(yt.now() - 5);
+    else if (k === 'l' && yt.isReady()) yt.seek(yt.now() + 5);
+    else if (k === 'k' || e.key === ' ') { if (yt.isReady()) { e.preventDefault(); yt.togglePlay(); } }
+    else if (k === 'r') { const r = gl.rows.find(x => x.key === gl.current); if (r) playGoal(r); }
+    else return;
+  });
+}
+function nextGoal() {
+  const n = nextOpenRow(filterRows(gl.rows, { team: gl.team, which: gl.which }), gl.open);
+  if (n) openGoal(n.key);
+}
+
 // ===== Liga =====
 function leagueIdFrom(input) {
   const s = String(input || '').trim();
@@ -294,23 +479,36 @@ function setTab(tab) {
   $('#minePanel').hidden = tab !== 'mine';
   $('#leaguePanel').hidden = tab !== 'league';
   $('#recentPanel').hidden = tab !== 'recent';
+  $('#goalsPanel').hidden = tab !== 'goals';
+}
+
+function loadGoalsOnce(games) {
+  if (!gl.loading) gl.loading = loadGoals(games);
 }
 
 async function init() {
   let games = storedGames();
   const params = new URLSearchParams(location.search);
   const fromUrl = leagueIdFrom(params.get('liga'));
-  // Ohne eigene Spiele gleich die Ligen zeigen
-  setTab(fromUrl || !games.length ? 'league' : 'mine');
+  // Ohne eigene Spiele gleich die Ligen zeigen; ?reiter=tore öffnet die Tore
+  const wantGoals = params.get('reiter') === 'tore';
+  setTab(wantGoals ? 'goals' : fromUrl || !games.length ? 'league' : 'mine');
   renderMine(games);
   loadLeagueList(games);
   // Für nachberechnete Stände: Profil der Torbeschreibung braucht das Vokabular
   try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Profil */ }
+  try { const p = localStorage.getItem('floortag:vocab-profile'); if (PROFILES.includes(p)) ui.vocabProfile = p; } catch (e) { /* Basis */ }
+  installTooltips();
+  setupGoals();
   if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
+  if (wantGoals) loadGoalsOnce(games);
 
   document.querySelectorAll('[data-otab]').forEach(b => b.addEventListener('click', () => {
     setTab(b.dataset.otab);
     if (b.dataset.otab === 'recent' && !view.recent) loadRecent(games);
+    // Beschreibungen aus dem Reiter „Tore“ ändern Stufe und Profil: neu einlesen
+    if (b.dataset.otab === 'mine') { games = storedGames(); renderMine(games); }
+    if (b.dataset.otab === 'goals') loadGoalsOnce(games);
   }));
   $('#recentFilter').addEventListener('click', e => {
     const b = e.target.closest('[data-rfilter]'); if (!b) return;

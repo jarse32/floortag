@@ -65,14 +65,37 @@ export function derivedOf(e, sits = goalSituations(), goals = describableGoals()
   out.tag = [sit.emptyNet && 'fb:tag.empty_net', sit.extraAttacker && 'fb:tag.own_net_empty', sit.ownGoal && 'fb:tag.own_goal'].filter(Boolean);
   return out;
 }
-// Eigene Antworten eines Tors
-export const ownOf = id => (state.goalDesc || {})[id] || {};
+// Facetten mit mehreren Antworten (im Vokabular 0.1.2 nur Zusatzmerkmale)
+const isMulti = f => !!f && f.cardinality === 'multi';
+// „Kein …“-Begriff einer Mehrfach-Facette (z. B. fb:cause.none): schließt die übrigen aus, ersetzt das „Keine“
+export const noneConceptOf = facetId => conceptsOf(facetId).find(c => /\.none$/.test(c.id)) || null;
+// Eigene Antworten eines Tors. Ändert das Vokabular die Kardinalität einer Facette,
+// werden alte Antworten angepasst (einzelner Begriff → Liste, Liste → erster Begriff).
+export function ownOf(id) {
+  const own = (state.goalDesc || {})[id] || {};
+  if (!vocab) return own;
+  const out = {};
+  for (const [k, v] of Object.entries(own)) {
+    const f = facetOf(k);
+    if (k === 'raw' || !f) out[k] = v;
+    else if (isMulti(f)) out[k] = Array.isArray(v) ? v : v ? [v] : [];
+    else if (Array.isArray(v)) { if (v.length) out[k] = v[0]; }
+    else out[k] = v;
+  }
+  return out;
+}
 // Wirksame Beschreibung: abgeleitet, darüber eigene Antworten; Zusatzmerkmale werden vereinigt
 export function descriptionOf(e, sits, goals) {
   const d = derivedOf(e, sits, goals), own = ownOf(e.event_id), out = { ...d };
-  for (const [k, v] of Object.entries(own)) if (k !== 'raw' && k !== 'tag' && v) out[k] = v;
-  out.tag = [...new Set([...(d.tag || []), ...(own.tag || [])])];
-  out.tagAnswered = Array.isArray(own.tag);
+  // multiAnswered: Mehrfach-Facetten mit ausdrücklicher Antwort, auch „Keine“ (leere Liste)
+  out.multiAnswered = {};
+  for (const [k, v] of Object.entries(own)) {
+    if (k === 'raw') continue;
+    if (Array.isArray(v)) { out[k] = [...new Set([...(d[k] || []), ...v])]; out.multiAnswered[k] = true; }
+    else if (v) out[k] = v;
+  }
+  out.tag = out.tag || d.tag || [];
+  out.tagAnswered = !!out.multiAnswered.tag;
   return out;
 }
 
@@ -92,7 +115,7 @@ export function questionsFor(profile, desc) {
 // Ist eine Frage beantwortet? Bei „all“ muss der Begriff der genaueste sein (keine Unterbegriffe mehr)
 export function answered(q, desc) {
   if (q.derived) return true;
-  if (q.facet.cardinality === 'multi') return desc.tagAnswered || (desc[q.facet.id] || []).some(id => !DERIVED_TAGS.includes(id));
+  if (isMulti(q.facet)) return !!(desc.multiAnswered || {})[q.facet.id] || (desc[q.facet.id] || []).some(id => !DERIVED_TAGS.includes(id));
   const v = desc[q.facet.id];
   if (!v || !concept(v)) return false;
   return q.level === 'top' || narrower(v).length === 0;
@@ -161,14 +184,21 @@ function tidy(id) {
 export function setAnswer(eventId, facetId, conceptId) {
   const f = facetOf(facetId), d = entry(eventId);
   if (!f) return;
-  if (f.cardinality === 'multi') {
-    if (conceptId === null) d[facetId] = []; // „Keine“
-    else {
-      const list = new Set(d[facetId] || []);
+  const cur = ownOf(eventId)[facetId];
+  if (isMulti(f)) {
+    const none = noneConceptOf(facetId);
+    if (conceptId === null) d[facetId] = none ? [none.id] : []; // „Keine“
+    else if (none && conceptId === none.id) {
+      if ((cur || []).length === 1 && cur[0] === none.id) delete d[facetId]; else d[facetId] = [none.id];
+    } else {
+      const list = new Set((cur || []).filter(id => !none || id !== none.id));
       list.has(conceptId) ? list.delete(conceptId) : list.add(conceptId);
-      d[facetId] = [...list];
+      // Letzten Begriff abgewählt: bei Zusatzmerkmalen bleibt „Keine“ stehen, sonst ist die Frage wieder offen
+      if (list.size) d[facetId] = [...list];
+      else if (none) delete d[facetId];
+      else d[facetId] = [];
     }
-  } else if (d[facetId] === conceptId) delete d[facetId];
+  } else if (cur === conceptId) delete d[facetId];
   else d[facetId] = conceptId;
   if (facetId === 'origin') {
     for (const dep of vocab.facets.filter(x => x.askWhen && x.askWhen.facet === 'origin')) {

@@ -28,6 +28,7 @@
     <button class="tab" role="tab" data-otab="mine" aria-selected="true">Deine Spiele</button>
     <button class="tab" role="tab" data-otab="league" aria-selected="false">Liga-Spielplan</button>
     <button class="tab" role="tab" data-otab="recent" aria-selected="false">Zuletzt gesynct</button>
+    <button class="tab" role="tab" data-otab="goals" aria-selected="false">Tore</button>
   </div>
 
   <section id="minePanel" class="ov-panel">
@@ -40,6 +41,39 @@
     <p class="note">Die zuletzt veröffentlichten oder ergänzten Syncs, von dir und von anderen, das neueste zuerst. Wer etwas veröffentlicht hat, speichert FloorTag nicht.</p>
     <div id="recentFilter" class="segbtns ov-filter" role="group" aria-label="Nach Herkunft filtern"></div>
     <div id="recentList" class="ov-list"></div>
+  </section>
+
+  <section id="goalsPanel" class="ov-panel" hidden>
+    <p class="note">Alle Tore aus deinen Spielen mit Sync, zum Beschreiben nach dem Open Floorball Vocabulary. Ein Klick auf ein Tor spielt die Szene ab und öffnet die Beschreibung; gespeichert wird sofort, wie in der Spielansicht.</p>
+    <div class="gl-bar">
+      <div id="glProfile" class="segbtns" role="group" aria-label="Profil"></div>
+      <div id="glOpen" class="segbtns" role="group" aria-label="Welche Tore"></div>
+      <select id="glTeam" aria-label="Team"><option value="">Alle Teams</option></select>
+      <div id="glWhich" class="segbtns" role="group" aria-label="Tore oder Gegentore" hidden></div>
+    </div>
+    <div class="gl-layout">
+      <div class="gl-video">
+        <div class="player-wrap">
+          <div id="player"></div>
+          <div id="consent" class="consent" hidden>
+            <p class="consent-title">Video von YouTube</p>
+            <p>Die Spielvideos liegen bei YouTube. Wenn du sie lädst, überträgt dein Browser Daten an Google, darunter deine IP-Adresse, und YouTube kann Cookies oder ähnliche Techniken einsetzen. FloorTag nutzt dafür den erweiterten Datenschutzmodus von YouTube. Mehr dazu steht in der <a href="https://floorballdashboard.app/datenschutz/#floortag" target="_blank" rel="noopener">Datenschutzerklärung</a>.</p>
+            <div class="consent-actions">
+              <button id="consentBtn" class="btn">YouTube-Videos laden</button>
+              <label><input type="checkbox" id="consentRemember"> Für FloorTag merken</label>
+            </div>
+          </div>
+          <div id="playerEmpty" class="player-empty">Wähle ein Tor, dann läuft hier die Szene.</div>
+        </div>
+        <div class="gl-transport">
+          <button class="btn ghost" data-gl-seek="-5" data-kbd="J" title="5 Sekunden zurück (J)">−5 s</button>
+          <button class="btn ghost" data-gl-again title="Szene noch einmal ab Vorlauf (R)" data-kbd="R">Noch einmal</button>
+          <button class="btn ghost" data-gl-seek="5" data-kbd="L" title="5 Sekunden vor (L)">+5 s</button>
+        </div>
+        <p id="glNow" class="note"></p>
+      </div>
+      <div id="goalList" class="gl-list"></div>
+    </div>
   </section>
 
   <section id="leaguePanel" class="ov-panel" hidden>

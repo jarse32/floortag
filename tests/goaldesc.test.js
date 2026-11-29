@@ -183,3 +183,57 @@ test('Szenen: Filter nach Torbeschreibung, Oberbegriff trifft Unterbegriffe, Fra
   assert.equal(n['fb:origin.transition.counter'], 1);
   assert.equal(matchesVocab({ kind: 'penalty', vocab: [] }, new Set(['fb:origin.transition'])), false);
 });
+
+test('Mehrfachauswahl: wird eine Facette mehrfach (z. B. Fehlerursache), passen sich alte Antworten an', () => {
+  const base = JSON.parse(readFileSync(new URL(`../web/${VOCAB_URL}`, import.meta.url), 'utf8'));
+  const multi = { ...base, facets: base.facets.map(f => (f.id === 'cause' ? { ...f, cardinality: 'multi' } : f)) };
+  setup();
+  state.goalDesc = { 1: { cause: 'fb:cause.marking' } }; // alter Stand: ein Begriff
+  setVocabulary(multi);
+  try {
+    assert.deepEqual(desc(1).cause, ['fb:cause.marking']);
+    setAnswer(1, 'cause', 'fb:cause.bad_change');
+    assert.deepEqual(state.goalDesc[1].cause, ['fb:cause.marking', 'fb:cause.bad_change']);
+    // „Kein Fehler“ schließt die übrigen aus und umgekehrt
+    setAnswer(1, 'cause', 'fb:cause.none');
+    assert.deepEqual(state.goalDesc[1].cause, ['fb:cause.none']);
+    setAnswer(1, 'cause', 'fb:cause.lost_duel');
+    assert.deepEqual(state.goalDesc[1].cause, ['fb:cause.lost_duel']);
+    setAnswer(1, 'cause', 'fb:cause.lost_duel');
+    assert.equal(state.goalDesc[1], undefined); // letzte Ursache abgewählt: Frage wieder offen
+    basic(1);
+    setAnswer(1, 'origin', 'fb:origin.organised.direct'); setAnswer(1, 'shot', 'fb:shot.wrist.snap');
+    setAnswer(1, 'finish', 'fb:finish.one_timer'); setAnswer(1, 'zone', 'fb:zone.slot'); setAnswer(1, 'tag', null);
+    assert.equal(reachedProfile(desc(1)), 'basic');
+    setAnswer(1, 'cause', 'fb:cause.marking'); setAnswer(1, 'cause', 'fb:cause.goalie_error');
+    assert.equal(reachedProfile(desc(1)), 'extended');
+    const clip = buildClips().find(c => c.eventId === 1);
+    assert.equal(clip, undefined); // ohne Drittelgrenzen kein Clip; Labels direkt prüfen
+    const labels = Object.fromEntries(exportLabels(ev(1)));
+    assert.equal(labels['Fehlerursache (Gegentor)'], 'Zuordnungsfehler, Torhüterfehler');
+  } finally { setVocabulary(base); }
+});
+
+test('Tore-Liste: Zeilen über Spiele, Filter nach Team, nächstes offenes Tor ringsum', async () => {
+  const { goalRows, filterRows, nextOpenRow } = await import('../web/js/goallist.js');
+  setup();
+  state.periods = { 1: { start: 300, end: 1900 } };
+  basic(1);
+  const rows = goalRows('basic').map(r => ({ ...r, key: `a:${r.eventId}`, home: 'Baltic Storms', guest: 'TV Eiche Horn Bremen' }));
+  assert.equal(rows.length, 9);
+  assert.equal(rows[0].done, true);
+  assert.equal(rows[0].score, '1:0');
+  assert.equal(rows[0].periodLabel, '1. Dr.');
+  assert.ok(rows[0].start != null);
+  assert.deepEqual(rows[1].open, ['Entstehung', 'Letzte Vorlage', 'Schusstechnik']);
+  const other = rows.map(r => ({ ...r, key: `b:${r.eventId}`, home: 'Anderes Team', guest: 'TV Eiche Horn Bremen', done: false }));
+  const all = [...rows, ...other];
+  assert.equal(filterRows(all, { onlyOpen: true }).length, 17);
+  assert.equal(filterRows(all, { onlyOpen: true, keep: 'a:1' }).length, 18);
+  const forBal = filterRows(all, { team: 'Baltic Storms', which: 'for' });
+  assert.ok(forBal.length > 0 && forBal.every(r => r.key.startsWith('a:') && r.side === 'home'));
+  assert.equal(filterRows(all, { team: 'Anderes Team' }).length, 9);
+  assert.equal(filterRows(all, { team: 'Anderes Team', keep: 'a:1' }).length, 9); // offene Zeile hebelt den Team-Filter nicht aus
+  assert.equal(nextOpenRow(all, 'a:1').key, 'a:2');
+  assert.equal(nextOpenRow(all, `b:${other[other.length - 1].eventId}`).key, 'a:2'); // ringsum, a:1 ist fertig
+});

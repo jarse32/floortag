@@ -11,7 +11,7 @@ import { CATALOG, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, sh
 import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
 import { lineupOf, forcedPlayers, fieldPlayers } from './lineups.js';
-import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
+import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, noneConceptOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
 import { getToken, describeChange } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
@@ -438,7 +438,7 @@ export function goalDescBadge(e, situations) {
   const r = reachedProfile(descriptionOf(e, situations));
   return r ? ` <span class="badge gd-badge" title="Torbeschreibung: Profil ${esc(vlabel(r))} erreicht">${esc(vlabel(r))} ✓</span>` : '';
 }
-function goalDescHtml(e, situations) {
+export function goalDescHtml(e, situations, { nav = true } = {}) {
   const vocab = getVocabulary();
   if (!vocab) return '<div class="gdesc"><span class="hint">Das Vokabular für die Torbeschreibung wird geladen …</span></div>';
   const id = e.event_id, desc = descriptionOf(e, situations), own = ownOf(id), der = derivedOf(e, situations), profile = ui.vocabProfile;
@@ -463,7 +463,8 @@ function goalDescHtml(e, situations) {
       ctl = conceptsOf(f.id).map(c => fixed.includes(c.id)
         ? chip(f, c, true, ' disabled data-fixed="1"')
         : chip(f, c, (desc[f.id] || []).includes(c.id))).join('') +
-        `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="" aria-pressed="${Array.isArray(own[f.id]) && !own[f.id].length}">${fixed.length ? 'Keine weiteren' : 'Keine'}</button>`;
+        // Hat die Facette einen eigenen „Kein …“-Begriff (z. B. Fehlerursache), ersetzt er das „Keine“
+        (noneConceptOf(f.id) ? '' : `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="" aria-pressed="${Array.isArray(own[f.id]) && !own[f.id].length}">${fixed.length ? 'Keine weiteren' : 'Keine'}</button>`);
     } else {
       const v = desc[f.id];
       ctl = topConcepts(f.id).map(c => chip(f, c, !!v && isIn(v, c.id))).join('');
@@ -488,7 +489,7 @@ function goalDescHtml(e, situations) {
     <div class="gd-head"><strong>Tor beschreiben</strong>
       <div class="segbtns gd-profiles" role="group" aria-label="Profil">${PROFILES.map(p => `<button data-gd-profile="${p}" aria-pressed="${p === profile}" ${tipOf(vocab.profiles.find(x => x.id === p), `Profil ${vlabel(p)}`)}>${esc(vlabel(p))}</button>`).join('')}</div>
       ${reached ? `<span class="badge gd-badge">${esc(vlabel(reached))} erreicht</span>` : ''}</div>
-    ${navHtml(id, profile)}
+    ${nav ? navHtml(id, profile) : ''}
     <span class="hint">${derivedLine} (aus den Daten). ${status}</span>
     ${rows}
     ${raws ? `<div class="gd-raws">${raws}</div>` : ''}

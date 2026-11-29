@@ -599,3 +599,34 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 .sc-vrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .sc-vname { font-size: .78rem; color: var(--muted); min-width: 100%; }
 .sc-chip.sub { font-size: .8rem; border-style: dashed; }
+
+/* ===== Übersicht: Reiter „Tore“ ===== */
+.gl-bar { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; margin-bottom: 1rem; }
+.gl-bar select { font: inherit; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.gl-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.gl-video { display: grid; gap: .5rem; align-content: start; }
+.gl-transport { display: flex; gap: .35rem; flex-wrap: wrap; }
+.gl-list { display: grid; gap: .8rem; }
+.gl-game { display: grid; gap: .3rem; }
+.gl-game h3 { margin: 0; font: 600 1.05rem var(--display); display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; }
+.gl-game h3 small { font: .85rem var(--body, inherit); color: var(--muted); }
+.gl-game h3 a { font: .85rem var(--body, inherit); margin-left: auto; }
+.gl-row { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.gl-row.current { border-color: var(--pine); box-shadow: 0 0 0 1px var(--pine); }
+.gl-head { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .7rem; align-items: center; width: 100%; padding: .55rem .8rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gl-head .gl-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .88rem; white-space: nowrap; }
+.gl-head .gl-score { font: 700 1.05rem var(--display); color: var(--pine); margin-right: .35rem; }
+.gl-head .gl-sub { display: block; color: var(--muted); font-size: .85rem; }
+.gl-state { font-size: .82rem; white-space: nowrap; color: var(--muted); }
+.gl-state.ok { color: var(--pine); font-weight: 600; }
+.gl-edit { padding: 0 .8rem .7rem; }
+.gl-edit .gdesc { margin-top: 0; }
+.gl-more { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+@media (min-width: 961px) {
+  .gl-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  .gl-video { position: sticky; top: 1rem; }
+}
+/* Schmal: Video klebt oben erst, wenn es läuft (nicht der Zustimmungskasten oder ein leeres Bild) */
+@media (max-width: 960px) {
+  .gl-video.active { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: .3rem; }
+}
