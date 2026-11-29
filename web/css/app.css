@@ -586,3 +586,11 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 .gd-raws { display: flex; flex-wrap: wrap; gap: .4rem .9rem; font-size: .85rem; }
 .gd-raw input { width: 4.5rem; padding: .15rem .35rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .gd-badge { background: var(--pine-soft); color: var(--pine); }
+
+/* Schnelle Tooltips (tooltip.js) */
+.tip { position: fixed; z-index: 1000; max-width: min(22rem, calc(100vw - 8px)); padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); font-size: .84rem; line-height: 1.35; pointer-events: none; }
+.tip strong { display: block; font: 700 .9rem var(--display); margin-bottom: .1rem; }
+.gd-name[data-tip] { cursor: help; text-decoration: underline dotted var(--line); text-underline-offset: 3px; justify-self: start; }
+/* Erklärung des gewählten Begriffs nur ohne Hover */
+.gd-def { display: none; font-size: .8rem; color: var(--muted); }
+@media (hover: none) { .gd-def { display: block; } }

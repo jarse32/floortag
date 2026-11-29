@@ -443,9 +443,11 @@ function goalDescHtml(e, situations) {
   if (!vocab) return '<div class="gdesc"><span class="hint">Das Vokabular für die Torbeschreibung wird geladen …</span></div>';
   const id = e.event_id, desc = descriptionOf(e, situations), own = ownOf(id), der = derivedOf(e, situations), profile = ui.vocabProfile;
   const reached = reachedProfile(desc), open = openQuestions(profile, desc);
-  const title = c => esc((c.definition && (c.definition.de || c.definition.en)) || '');
+  const def = c => (c && c.definition && (c.definition.de || c.definition.en)) || '';
+  const title = c => esc(def(c));
+  const tipOf = (x, name) => `data-tip="${title(x)}" data-tip-title="${esc(name)}"`;
   const isIn = (v, top) => { for (let c = v; c; c = (vocab.concepts.find(x => x.id === c) || {}).broader) if (c === top) return true; return false; };
-  const chip = (f, c, pressed, extra = '') => `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="${esc(c.id)}" aria-pressed="${pressed}" title="${title(c)}"${extra}>${esc(vlabel(c.id))}</button>`;
+  const chip = (f, c, pressed, extra = '') => `<button class="sc-chip" data-gd="${esc(f.id)}" data-gdv="${esc(c.id)}" aria-pressed="${pressed}" ${tipOf(c, vlabel(c.id))}${extra}>${esc(vlabel(c.id))}</button>`;
   const status = open.length
     ? `<span class="gd-status">Für ${esc(vlabel(profile))} fehlt noch: ${open.map(q => esc(vlabel(q.facet.id))).join(', ')}</span>`
     : `<span class="gd-status ok">✓ ${esc(vlabel(profile))} vollständig</span>`;
@@ -472,22 +474,25 @@ function goalDescHtml(e, situations) {
     }
     const from = f.cardinality !== 'multi' && der[f.id] && !own[f.id] ? ' <small>aus den Daten</small>' : '';
     const name = f.perspective === 'against' ? `${vlabel(f.id)} · ${describeTeam(e.event_team === 'home' ? 'guest' : 'home')}` : vlabel(f.id);
-    return `<div class="gd-row"><span class="gd-name">${esc(name)}${from}</span><div class="gd-ctl">${ctl}</div></div>`;
+    // Ohne Hover (iPad, iPhone): Erklärung des gewählten Begriffs unter der Frage
+    const chosen = f.cardinality === 'multi' ? null : vocab.concepts.find(c => c.id === desc[f.id]);
+    const touchDef = chosen && def(chosen) ? `<span class="gd-def"><strong>${esc(vlabel(chosen.id))}:</strong> ${title(chosen)}</span>` : '';
+    return `<div class="gd-row"><span class="gd-name" ${tipOf(f, vlabel(f.id))}>${esc(name)}${from}</span><div class="gd-ctl">${ctl}</div>${touchDef}</div>`;
   }).join('');
   const raws = (vocab.profiles.find(p => p.id === profile).rawFields || []).filter(r => r !== 'shot_location').map(rid => {
     const r = vocab.rawFields.find(x => x.id === rid), v = (own.raw || {})[rid];
-    return `<label class="gd-raw">${esc(vlabel(rid))} <input type="number" min="0" step="${r.type === 'integer' ? 1 : 0.5}" data-gd-raw="${esc(rid)}" value="${v ?? ''}" title="${title(r)}"></label>`;
+    return `<label class="gd-raw">${esc(vlabel(rid))} <input type="number" min="0" step="${r.type === 'integer' ? 1 : 0.5}" data-gd-raw="${esc(rid)}" value="${v ?? ''}" ${tipOf(r, vlabel(rid))}></label>`;
   }).join('');
   const derivedLine = `${esc(vlabel('strength'))}: ${esc(vlabel(der.strength))} · ${esc(vlabel('context'))}: ${esc(vlabel(der.context))}`;
   return `<div class="gdesc">
     <div class="gd-head"><strong>Tor beschreiben</strong>
-      <div class="segbtns gd-profiles" role="group" aria-label="Profil">${PROFILES.map(p => `<button data-gd-profile="${p}" aria-pressed="${p === profile}" title="${esc((vocab.profiles.find(x => x.id === p).definition || {}).de || '')}">${esc(vlabel(p))}</button>`).join('')}</div>
+      <div class="segbtns gd-profiles" role="group" aria-label="Profil">${PROFILES.map(p => `<button data-gd-profile="${p}" aria-pressed="${p === profile}" ${tipOf(vocab.profiles.find(x => x.id === p), `Profil ${vlabel(p)}`)}>${esc(vlabel(p))}</button>`).join('')}</div>
       ${reached ? `<span class="badge gd-badge">${esc(vlabel(reached))} erreicht</span>` : ''}</div>
     <span class="hint">${derivedLine} (aus den Daten). ${status}</span>
     ${rows}
     ${raws ? `<div class="gd-raws">${raws}</div>` : ''}
     ${Object.keys(own).length ? '<button class="btn small quiet" data-gd-clear>Beschreibung löschen</button>' : ''}
-    <span class="hint">Begriffe aus dem <a href="https://jarse32.github.io/Open-Floorball-Vocabulary/?lang=de" target="_blank" rel="noopener">Open Floorball Vocabulary</a> ${esc(vocab.version)}. Fährst du mit der Maus über einen Begriff, siehst du seine Definition.</span>
+    <span class="hint">Begriffe aus dem <a href="https://jarse32.github.io/Open-Floorball-Vocabulary/?lang=de" target="_blank" rel="noopener">Open Floorball Vocabulary</a> ${esc(vocab.version)}. Fährst du mit der Maus über einen Begriff oder eine Frage, siehst du die Definition.</span>
   </div>`;
 }
 

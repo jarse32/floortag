@@ -19,6 +19,8 @@ import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } fro
 import { ppStartOf, setPpStart } from './ppstart.js';
 import { installShortcuts, gameShortcuts } from './shortcuts.js';
 import { loadVocabulary } from './vocab.js';
+import { installTooltips } from './tooltip.js';
+installTooltips();
 import { setVocabulary, setAnswer, setRaw, clearDescription, PROFILES } from './goaldesc.js';
 
 // Zustand geändert: speichern und neu zeichnen
