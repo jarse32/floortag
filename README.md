@@ -41,3 +41,14 @@ npm run test:proxy   # Proxy gegen einen gefälschten Saisonmanager
    - `https://tag.floorballdashboard.app/api/data/` liefert 403.
 
 Daten: Saisonmanager / Floorball Deutschland
+
+## Lizenz
+
+Der Quellcode in diesem Repository steht unter der [MIT-Lizenz](LICENSE).
+
+Die Spieldaten aus dem Saisonmanager (Floorball Deutschland) fallen nicht unter diese Lizenz, ebenso wenig die Testdaten in `fixtures/spiel_58668.json`. Sie enthalten echte Spielerdaten. Die Rechte an diesen Daten liegen bei ihren jeweiligen Inhabern. Das gilt auch für alles, was der Proxy zur Laufzeit abruft und zwischenspeichert.
+
+Ebenfalls ausgenommen sind die eingebundenen Werke Dritter mit eigener Lizenz:
+
+- die Schriften Barlow und Barlow Condensed in `web/fonts/` (SIL Open Font License, siehe `web/fonts/OFL.txt`)
+- die Kopie des Open Floorball Vocabulary in `web/vocab/` (CC0)
