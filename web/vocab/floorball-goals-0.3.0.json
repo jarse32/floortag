@@ -1,14 +1,14 @@
 {
   "$schema": "../schema/vocabulary.schema.json",
   "namespace": "fb",
-  "version": "0.1.2",
+  "version": "0.3.0",
   "title": {
     "de": "Offenes Floorball-Vokabular",
     "en": "Open Floorball Vocabulary"
   },
   "description": {
-    "de": "Kontrolliertes Vokabular zur Beschreibung von Toren im Floorball, gegliedert in Facetten.",
-    "en": "Controlled vocabulary for describing goals in floorball, organised in facets."
+    "de": "Kontrolliertes Vokabular zur Beschreibung von Toren im Floorball, gegliedert in Merkmale.",
+    "en": "Controlled vocabulary for describing goals in floorball, organised in attributes."
   },
   "languages": [
     {
@@ -93,8 +93,8 @@
         "cs": "Základní"
       },
       "definition": {
-        "de": "Nur die Pflichtfacetten auf oberster Ebene, dazu was sich automatisch ableiten lässt. Wenige Sekunden pro Tor – für Vereine und schnelle Statistik.",
-        "en": "Only the required facets at top level, plus what can be derived automatically. A few seconds per goal – for clubs and quick statistics."
+        "de": "Nur die Pflichtmerkmale auf oberster Ebene, dazu was sich automatisch ableiten lässt. Wenige Sekunden pro Tor – für Vereine und schnelle Statistik.",
+        "en": "Only the required attributes at top level, plus what can be derived automatically. A few seconds per goal – for clubs and quick statistics."
       },
       "rawFields": []
     },
@@ -108,8 +108,8 @@
         "cs": "Rozšířený"
       },
       "definition": {
-        "de": "Alle Ebenen der Pflichtfacetten, dazu Standardsituation, Ballgewinn-Zone, Abschlusssituation, Abschlusszone, Zusatzmerkmale und Fehlerursache bei Gegentoren – für Training und Spielanalyse.",
-        "en": "All levels of the required facets, plus set piece, turnover zone, finishing situation, shot zone, additional features and error cause for goals against – for coaching and match analysis."
+        "de": "Alle Ebenen der Pflichtmerkmale, dazu Standardsituation, Ballgewinn-Zone, Abschlusssituation, Abschlusszone, Zusatzmerkmale und Fehlerursache bei Gegentoren – für Training und Spielanalyse.",
+        "en": "All levels of the required attributes, plus set piece, turnover zone, finishing situation, shot zone, additional features and error cause for goals against – for coaching and match analysis."
       },
       "rawFields": [
         "pass_count"
@@ -125,8 +125,8 @@
         "cs": "Podrobný"
       },
       "definition": {
-        "de": "Alle Facetten auf allen Ebenen und alle Rohfelder – für Forschung und Scouting.",
-        "en": "All facets at all levels and all raw fields – for research and scouting."
+        "de": "Alle Merkmale auf allen Ebenen und alle Rohfelder – für Forschung und Scouting.",
+        "en": "All attributes at all levels and all raw fields – for research and scouting."
       },
       "rawFields": [
         "pass_count",
@@ -165,8 +165,8 @@
         "en": "Shot location"
       },
       "definition": {
-        "de": "Koordinaten des Abschlusses in Metern: x = 0 an der eigenen Grundlinie bis 40 an der gegnerischen, y = 0 bis 20 von links nach rechts in Angriffsrichtung. Grundlage für die Facette zone.",
-        "en": "Shot coordinates in metres: x = 0 at the own end line to 40 at the opponent's, y = 0 to 20 from left to right in the direction of attack. Basis for the facet zone."
+        "de": "Koordinaten des Abschlusses in Metern: x = 0 an der eigenen Grundlinie bis 40 an der gegnerischen, y = 0 bis 20 von links nach rechts in Angriffsrichtung. Grundlage für das Merkmal Abschlusszone.",
+        "en": "Shot coordinates in metres: x = 0 at the own end line to 40 at the opponent's, y = 0 to 20 from left to right in the direction of attack. Basis for the attribute shot zone."
       }
     },
     {
@@ -341,8 +341,8 @@
       "required": false,
       "derivable": false,
       "definition": {
-        "de": "Aktion, mit der das torschießende Team den Ball gewonnen hat. Ergänzt die Facette turnover (Zone).",
-        "en": "Action by which the scoring team won the ball. Complements the facet turnover (zone)."
+        "de": "Aktion, mit der das torschießende Team den Ball gewonnen hat. Ergänzt das Merkmal Ballgewinn-Zone.",
+        "en": "Action by which the scoring team won the ball. Complements the attribute turnover zone."
       },
       "profiles": {
         "basic": "off",
@@ -396,8 +396,8 @@
       "required": true,
       "derivable": false,
       "definition": {
-        "de": "Bewegung, mit der der Ball aufs Tor gebracht wird. Unabhängig von der Abschlusssituation (Facette finish): Eine Direktabnahme kann z. B. als Schlagschuss oder als Handgelenkschuss ausgeführt werden.",
-        "en": "Movement used to bring the ball towards the goal. Independent of the finishing situation (facet finish): a one-timer can, for example, be a slap shot or a wrist shot."
+        "de": "Bewegung, mit der der Ball aufs Tor gebracht wird. Unabhängig von der Abschlusssituation (Merkmal Abschlusssituation): Eine Direktabnahme kann z. B. als Schlagschuss oder als Handgelenkschuss ausgeführt werden.",
+        "en": "Movement used to bring the ball towards the goal. Independent of the finishing situation (attribute finishing situation): a one-timer can, for example, be a slap shot or a wrist shot."
       },
       "profiles": {
         "basic": "top",
@@ -512,12 +512,12 @@
         "fi": "Virheen syy (päästetty maali)",
         "cs": "Příčina chyby (inkasovaný gól)"
       },
-      "cardinality": "single",
+      "cardinality": "multi",
       "required": false,
       "derivable": false,
       "definition": {
-        "de": "Nur für Gegentore aus Sicht der verteidigenden Mannschaft.",
-        "en": "Only for goals against, from the defending team's perspective."
+        "de": "Fehler, die zum Gegentor geführt haben, aus Sicht der verteidigenden Mannschaft. Mehrfachauswahl, weil Gegentore oft aus einer Kette von Fehlern entstehen.",
+        "en": "Errors that led to the goal against, from the defending team's perspective. Multiple choice, because goals against often result from a chain of errors."
       },
       "profiles": {
         "basic": "off",
@@ -1167,8 +1167,8 @@
         "cs": "Ze standardní situace"
       },
       "definition": {
-        "de": "Tor unmittelbar aus einer Standardsituation; Details in Facette setpiece.",
-        "en": "Goal directly from a set piece; details in the facet setpiece."
+        "de": "Tor unmittelbar aus einer Standardsituation; Details im Merkmal Standardsituation.",
+        "en": "Goal directly from a set piece; details in the attribute set piece."
       },
       "broader": null,
       "status": "active",
@@ -2204,8 +2204,8 @@
         "cs": "Dorážka"
       },
       "definition": {
-        "de": "Verwertung eines Abprallers nach Torhüterparade oder Pfosten.",
-        "en": "Conversion of a rebound after a goalkeeper save or off the post."
+        "de": "Verwertung eines abgeprallten und dadurch freien Balls, egal ob er vom Torhüter, vom Pfosten oder von einem Feldspieler abgeprallt ist.",
+        "en": "Conversion of a ball that has rebounded and become loose, whether off the goalkeeper, the post or a field player."
       },
       "broader": null,
       "status": "active",
@@ -2220,6 +2220,63 @@
       ]
     },
     {
+      "id": "fb:finish.rebound.goalie",
+      "facet": "finish",
+      "label": {
+        "de": "Nach Torhüterparade",
+        "en": "After a save",
+        "sv": "Retur efter räddning",
+        "fi": "Torjunnan jälkeen",
+        "cs": "Po zákroku brankáře"
+      },
+      "definition": {
+        "de": "Der Ball prallt nach einer Parade vom Torhüter ab und wird verwertet.",
+        "en": "The ball rebounds off the goalkeeper after a save and is converted."
+      },
+      "broader": "fb:finish.rebound",
+      "status": "active",
+      "since": "0.2.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.rebound.post",
+      "facet": "finish",
+      "label": {
+        "de": "Nach Pfosten oder Latte",
+        "en": "Off the post or crossbar",
+        "sv": "Retur från stolpe eller ribba",
+        "fi": "Tolpasta tai ylärimasta",
+        "cs": "Od tyče nebo břevna"
+      },
+      "definition": {
+        "de": "Der Ball prallt vom Pfosten oder von der Latte ab und wird verwertet.",
+        "en": "The ball rebounds off the post or crossbar and is converted."
+      },
+      "broader": "fb:finish.rebound",
+      "status": "active",
+      "since": "0.2.0",
+      "replacedBy": null
+    },
+    {
+      "id": "fb:finish.rebound.block",
+      "facet": "finish",
+      "label": {
+        "de": "Nach Block",
+        "en": "After a block",
+        "sv": "Retur efter blockering",
+        "fi": "Blokin jälkeen",
+        "cs": "Po zblokování"
+      },
+      "definition": {
+        "de": "Der Ball prallt von einem Feldspieler ab, meist nach einem geblockten Schuss, und wird verwertet.",
+        "en": "The ball rebounds off a field player, usually after a blocked shot, and is converted."
+      },
+      "broader": "fb:finish.rebound",
+      "status": "active",
+      "since": "0.2.0",
+      "replacedBy": null
+    },
+    {
       "id": "fb:finish.deflection",
       "facet": "finish",
       "label": {
@@ -2230,8 +2287,8 @@
         "cs": "Tečování"
       },
       "definition": {
-        "de": "Angreifer lenkt einen Schuss oder Pass gezielt ab.",
-        "en": "An attacker deliberately redirects a shot or pass."
+        "de": "Angreifer lenkt einen Schuss oder Pass gezielt ab. Ein Ball, der erst frei wird und dann verwertet wird, ist ein Nachschuss.",
+        "en": "An attacker deliberately redirects a shot or pass. A ball that first becomes loose and is then converted is a rebound."
       },
       "broader": null,
       "status": "active",
@@ -2590,8 +2647,8 @@
         "cs": "Tečováno obráncem"
       },
       "definition": {
-        "de": "Ball wurde von einem verteidigenden Spieler unhaltbar abgefälscht.",
-        "en": "The ball was deflected unstoppably by a defending player."
+        "de": "Ball wurde von einem verteidigenden Spieler direkt und unhaltbar ins Tor abgefälscht. Prallt der Ball dagegen ab und wird erst danach verwertet, ist es ein Nachschuss nach Block.",
+        "en": "The ball was deflected directly and unstoppably into the goal by a defending player. If it rebounds and is converted afterwards, it is a rebound after a block."
       },
       "broader": null,
       "status": "active",
@@ -2737,8 +2794,8 @@
         "cs": "Boční pohyb (east-west)"
       },
       "definition": {
-        "de": "Schütze bewegt sich vor oder während des Abschlusses quer zum Tor und zwingt den Torhüter zum Mitverschieben. Im Eishockey als „east-west movement“ einer der stärksten Faktoren für Tore. Ein Querpass durch den Slot wird über die Facette Letzte Vorlage erfasst.",
-        "en": "The shooter moves across the goal before or while shooting, forcing the goalkeeper to shift. In ice hockey, east-west movement is one of the strongest factors for goals. A cross-slot pass is captured in the facet last pass."
+        "de": "Schütze bewegt sich vor oder während des Abschlusses quer zum Tor und zwingt den Torhüter zum Mitverschieben. Im Eishockey als „east-west movement“ einer der stärksten Faktoren für Tore. Ein Querpass durch den Slot wird über das Merkmal Letzte Vorlage erfasst.",
+        "en": "The shooter moves across the goal before or while shooting, forcing the goalkeeper to shift. In ice hockey, east-west movement is one of the strongest factors for goals. A cross-slot pass is captured in the attribute last pass."
       },
       "broader": null,
       "status": "active",
@@ -2821,8 +2878,8 @@
         "cs": "Bez zjevné chyby"
       },
       "definition": {
-        "de": "Gegentor ohne klaren individuellen oder taktischen Fehler.",
-        "en": "Goal against without a clear individual or tactical error."
+        "de": "Gegentor ohne klaren individuellen oder taktischen Fehler. Wird nicht mit anderen Fehlerursachen kombiniert.",
+        "en": "Goal against without a clear individual or tactical error. Not combined with other error causes."
       },
       "broader": null,
       "status": "active",

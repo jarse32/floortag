@@ -184,7 +184,7 @@ test('Szenen: Filter nach Torbeschreibung, Oberbegriff trifft Unterbegriffe, Fra
   assert.equal(matchesVocab({ kind: 'penalty', vocab: [] }, new Set(['fb:origin.transition'])), false);
 });
 
-test('Mehrfachauswahl: wird eine Facette mehrfach (z. B. Fehlerursache), passen sich alte Antworten an', () => {
+test('Mehrfachauswahl: Fehlerursache mehrfach (seit 0.3.0), alte Einzelantworten werden zur Liste', () => {
   const base = JSON.parse(readFileSync(new URL(`../web/${VOCAB_URL}`, import.meta.url), 'utf8'));
   const multi = { ...base, facets: base.facets.map(f => (f.id === 'cause' ? { ...f, cardinality: 'multi' } : f)) };
   setup();

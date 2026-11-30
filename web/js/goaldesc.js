@@ -65,7 +65,7 @@ export function derivedOf(e, sits = goalSituations(), goals = describableGoals()
   out.tag = [sit.emptyNet && 'fb:tag.empty_net', sit.extraAttacker && 'fb:tag.own_net_empty', sit.ownGoal && 'fb:tag.own_goal'].filter(Boolean);
   return out;
 }
-// Facetten mit mehreren Antworten (im Vokabular 0.1.2 nur Zusatzmerkmale)
+// Facetten mit mehreren Antworten (seit Vokabular 0.3.0 Zusatzmerkmale und Fehlerursache)
 const isMulti = f => !!f && f.cardinality === 'multi';
 // „Kein …“-Begriff einer Mehrfach-Facette (z. B. fb:cause.none): schließt die übrigen aus, ersetzt das „Keine“
 export const noneConceptOf = facetId => conceptsOf(facetId).find(c => /\.none$/.test(c.id)) || null;
