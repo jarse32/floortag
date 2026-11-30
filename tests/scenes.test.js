@@ -100,7 +100,7 @@ test('Spieler an Szenen über die player_id; Namen aus dem Kader, Jugendspieler 
   const by = nr => players.find(p => p.numbers.includes(nr));
   const p7 = by(7), p6 = by(6), p17 = by(17);
   assert.equal(p7.id, String(FIXTURE.players.guest.find(p => p.trikot_number === 7).player_id));
-  assert.deepEqual([p7.goal, p7.assist, p7.label], [0, 2, `${FIXTURE.players.guest.find(p => p.trikot_number === 7).player_firstname} Gast 7 · #7`]);
+  assert.deepEqual([p7.goal, p7.assist, p7.label], [0, 2, 'Spieler Gast 7 · #7']);
   assert.deepEqual([p6.goal, p6.assist, p6.label], [1, 1, '#6']); // youth: true
   assert.deepEqual([p17.goal, p17.penalty], [1, 1]);
   // Gegentore tragen keine eigenen Spieler

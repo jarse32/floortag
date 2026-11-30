@@ -84,13 +84,13 @@ test('Strafen lassen sich aus den Kapiteln ausblenden, Auszeiten erscheinen nie'
 test('Tor-Kapitel nennen Stand, Team, Schütze und Vorlage', () => {
   fullySynced();
   const line = lines(buildChapters()).find(l => l.includes('1:0 Tor BAL'));
-  assert.match(line, /^\d+:\d{2} 1:0 Tor BAL · #38 \S+, Vorlage #15 \S+$/);
+  assert.match(line, /^\d+:\d{2} 1:0 Tor BAL · #38 Heim 38, Vorlage #15 Heim 15$/);
 });
 
 test('Jugendspieler erscheinen auch in Kapiteln nur mit Rückennummer', () => {
   fullySynced();
   const line = lines(buildChapters()).find(l => l.includes('2:1 Tor TVEH'));
-  assert.match(line, /2:1 Tor TVEH · #6, Vorlage #7 \S+$/);
+  assert.match(line, /2:1 Tor TVEH · #6, Vorlage #7 Gast 7$/);
 });
 
 test('Besondere Torarten werden angehängt', () => {
@@ -147,7 +147,7 @@ test('Tags erscheinen nur, wenn sie ausgewählt sind', async () => {
   s.chapterTags = ['penalty_miss', 'empty_net', 'special'];
   const t = lines(buildChapters());
   assert.equal(buildChapters().count, before + 3);
-  assert.ok(t.some(l => /^16:32 Penalty TVEH · #7 \S+ · verschossen$/.test(l)), t.join('\n'));
+  assert.ok(t.some(l => /^16:32 Penalty TVEH · #7 Gast 7 · verschossen$/.test(l)), t.join('\n'));
   assert.ok(t.includes('1:40:00 Torhüter raus TVEH'));
   assert.ok(t.some(l => / Besonderes Ereignis · Verletzungspause$/.test(l)));
 });

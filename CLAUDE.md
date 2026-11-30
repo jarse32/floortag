@@ -11,6 +11,7 @@ Teil des Floorball-Dashboard-Ökosystems, geplante Adresse: `tag.floorballdashbo
 - Hell- und Dunkelmodus über CSS-Variablen auf `:root`, Dunkelwerte unter `@media (prefers-color-scheme: dark)`.
 - Erst kurz den Ansatz erklären, dann umsetzen. Verbesserungsvorschläge und Alternativen gern proaktiv nennen.
 - Datenschutz (DSGVO) ist bei jeder Funktion mitzudenken, siehe eigener Abschnitt.
+- Fixtures und Testdaten enthalten nie echte Spielernamen. Das gilt auch für Trainer, Schiedsrichter und Beispiele in Kommentaren und Doku; neue Fixtures vor dem Einchecken anonymisieren.
 
 ## Aktueller Stand
 
@@ -25,9 +26,9 @@ php -S localhost:8000 -t web   # im Repo-Wurzelverzeichnis
 
 Tests ohne Abhängigkeiten und ohne echten Key: `npm test` (Sync-Logik, freie Anker, Kapitel, Sync-Datei, Analyse-Export, Überzahlphasen, Tags; `node --test`) und `npm run test:proxy`. Änderungen an `sync.js`, `game.js` oder `chapters.js` immer mit `npm test` prüfen.
 
-Testfall: Spiel 58668 (2. FBL Herren Nord/West, Baltic Storms – TV Eiche Horn Bremen, 5:4), Video `lfIFpRsE55I`. Die JSON liegt in `fixtures/spiel_58668.json`.
+Testfall: Spiel 58668 (2. FBL Herren Nord/West, Baltic Storms – TV Eiche Horn Bremen, 5:4), Video `lfIFpRsE55I`. Die JSON liegt anonymisiert in `fixtures/spiel_58668.json`: Spieler heißen „Spieler Heim 7“ bzw. „Spieler Gast 12“ (Vorname „Spieler“, Nachname nach Team und Rückennummer), fortlaufende Fantasie-IDs ab 1001, Trainer und Schiedsrichter ebenfalls Platzhalter; Rückennummern, `youth`/`goalkeeper`/`captain` und Ereignisse sind echt.
 
-Repo: privat auf GitHub unter `jarse32/floortag`, Branch `main`.
+Repo: öffentlich auf GitHub unter `jarse32/floortag`, Branch `main`, Quellcode unter MIT (Saisonmanager-Daten ausgenommen, siehe README).
 
 ## Etappenplan
 
@@ -224,4 +225,3 @@ floortag/
 
 - Pausenlänge pro Liga: liefert der Saisonmanager nicht (Drittellänge kommt inzwischen aus den Ligadaten). Spiele mit zwei Halbzeiten (`periods: 2`) sind noch nicht abgebildet.
 - Server für Etappe 4: PocketBase läuft nicht auf All-Inkl. Optionen: kleiner VPS in der EU (z. B. Hetzner), gehostetes PocketBase oder ein PHP- und MySQL-Backend auf All-Inkl.
-- Öffentliches Repo ja oder nein; bei ja Fixtures anonymisieren.
