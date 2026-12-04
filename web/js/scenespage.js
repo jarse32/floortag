@@ -16,7 +16,7 @@ import * as yt from './player.js';
 import { overlayText } from './overlay.js';
 import { mountStage, EMPTY_MODEL } from './stageview.js';
 import { createRemote } from './remoteplayer.js';
-import { TOOLS, STYLES, COLORS, DEFAULTS, createSketch, startShape, extendShape, finishShape } from './draw.js';
+import { TOOLS, STYLES, COLORS, DEFAULTS, LINE_TOOLS, createSketch, startShape, extendShape, finishShape } from './draw.js';
 import { SHARE_PREFIX, decodeShare, applySharePayload } from './share.js';
 import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
@@ -769,6 +769,7 @@ const ICONS = {
   pen: '<path d="M4 17c3-6 5 2 8-4s5-3 8-7"/>',
   line: '<path d="M5 19 19 5"/>',
   arrow: '<path d="M5 19 18 6M10 6h8v8"/>',
+  curve: '<path d="M4 19C5 10 11 6 18 7M14 3.5 18.5 7 15 11"/>',
   ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6"/>',
   rect: '<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
   cross: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -783,7 +784,7 @@ $('#drawColors').innerHTML = COLORS.map(([c, l], i) => `<button class="dr-color"
 function renderDrawBar() {
   if (drawBar.hidden) return;
   // Zickzack gibt es nur bei Linien, beim Kreuz gar keine Linienart
-  const lineTool = ['pen', 'line', 'arrow'].includes(pres.drawTool);
+  const lineTool = LINE_TOOLS.includes(pres.drawTool);
   drawBar.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === pres.drawTool)));
   drawBar.querySelectorAll('[data-style]').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.style === pres.drawStyle));
@@ -798,7 +799,7 @@ function renderDrawBar() {
 function setDrawPref(key, value) {
   pres[key] = value;
   // Zickzack nur bei Linien: bei Formen auf durchgezogen zurück
-  if (pres.drawStyle === 'zigzag' && !['pen', 'line', 'arrow'].includes(pres.drawTool)) pres.drawStyle = 'solid';
+  if (pres.drawStyle === 'zigzag' && !LINE_TOOLS.includes(pres.drawTool)) pres.drawStyle = 'solid';
   savePresent(); renderDrawBar();
 }
 drawBar.addEventListener('click', e => {

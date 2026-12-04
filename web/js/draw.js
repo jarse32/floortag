@@ -6,11 +6,15 @@
 
 export const W = 1600, H = 900;
 
-// Werkzeuge: Freihand, Linie, Pfeil, Kreis (Ellipse), Rechteck, Kreuz (Markierung, ein Tipp)
+// Werkzeuge: Freihand, Linie, Pfeil, Bogenpfeil (gezogen wie Freihand, mit Spitze), Kreis (Ellipse), Rechteck, Kreuz (Markierung, ein Tipp)
 export const TOOLS = [
-  ['pen', 'Freihand'], ['line', 'Linie'], ['arrow', 'Pfeil'],
+  ['pen', 'Freihand'], ['line', 'Linie'], ['arrow', 'Pfeil'], ['curve', 'Bogenpfeil'],
   ['ellipse', 'Kreis'], ['rect', 'Rechteck'], ['cross', 'Kreuz']
 ];
+// Werkzeuge, die gezogen werden wie ein Stift (alle Punkte zählen)
+const FREE_TOOLS = ['pen', 'curve'];
+// Werkzeuge mit Linienart Zickzack (bei Formen gibt es nur durchgezogen und gestrichelt)
+export const LINE_TOOLS = ['pen', 'line', 'arrow', 'curve'];
 // Linienarten wie an der Taktiktafel: Pass/Schuss durchgezogen, Laufweg gestrichelt, Lauf mit Ball im Zickzack
 export const STYLES = [['solid', 'Durchgezogen'], ['dashed', 'Gestrichelt'], ['zigzag', 'Zickzack']];
 // Kräftige Farben, die auf hellem Hallenboden und am Beamer gut sichtbar sind
@@ -58,7 +62,7 @@ export function startShape(opts, p) {
 export function extendShape(shape, p) {
   const q = clamp(p), pts0 = shape.points;
   if (shape.tool === 'cross') return shape;
-  if (shape.tool === 'pen') {
+  if (FREE_TOOLS.includes(shape.tool)) {
     const last = pts0[pts0.length - 1];
     if (dist(px(last), px(q)) < 3) return shape;
     return { ...shape, points: [...pts0, q] };
@@ -71,7 +75,7 @@ export function finishShape(shape) {
   if (shape.tool === 'cross') return shape;
   const p = shape.points.map(px);
   if (p.length < 2) return null;
-  if (shape.tool === 'pen') return pathLength(p) >= MIN_LEN ? { ...shape, points: shape.points.map(roundPt) } : null;
+  if (FREE_TOOLS.includes(shape.tool)) return pathLength(p) >= MIN_LEN ? { ...shape, points: shape.points.map(roundPt) } : null;
   const [a, b] = p;
   const big = shape.tool === 'ellipse' || shape.tool === 'rect'
     ? Math.abs(b[0] - a[0]) >= MIN_LEN || Math.abs(b[1] - a[1]) >= MIN_LEN
@@ -105,6 +109,7 @@ function pointAt(p, s) {
 // tail: so viel am Ende gerade lassen (für die Pfeilspitze, damit ihre Richtung klar ist)
 export function zigzag(p, tail = 0) {
   const len = pathLength(p), zz = Math.max(0, len - tail);
+  if (zz < WAVE / 2) return tail > 0 ? p : [p[0], p[p.length - 1]];
   const n = Math.max(1, Math.round(zz / (WAVE / 2)));
   const step = zz / n, out = [[p[0][0], p[0][1]]];
   for (let i = 1; i < n; i++) {
@@ -113,8 +118,37 @@ export function zigzag(p, tail = 0) {
   }
   const e = pointAt(p, zz);
   out.push([e.x, e.y]);
-  if (tail > 0) out.push(p[p.length - 1]);
+  if (tail > 0) out.push(...subPath(p, zz, len).slice(1));
   return out;
+}
+
+// Teil des Linienzugs zwischen den Längen from und to
+export function subPath(p, from, to) {
+  const a = pointAt(p, from), out = [[a.x, a.y]];
+  let s = 0;
+  for (let i = 1; i < p.length; i++) {
+    s += dist(p[i - 1], p[i]);
+    if (s > from && s < to) out.push(p[i]);
+  }
+  const b = pointAt(p, to);
+  out.push([b.x, b.y]);
+  return out;
+}
+
+// Gezogene Linie glätten: gleichmäßig neu abtasten, dann gleitender Mittelwert (Anfang und Ende bleiben).
+// Sonst zittert die Hand in Bogen und Zickzack sichtbar mit.
+export function smooth(p, spacing = 8, radius = 3) {
+  const len = pathLength(p);
+  if (p.length < 3 || len < spacing * 2) return p;
+  const n = Math.round(len / spacing), even = [];
+  for (let i = 0; i <= n; i++) { const q = pointAt(p, len * i / n); even.push([q.x, q.y]); }
+  return even.map((q, i) => {
+    const r = Math.min(radius, i, even.length - 1 - i);
+    if (!r) return q;
+    let x = 0, y = 0;
+    for (let j = i - r; j <= i + r; j++) { x += even[j][0]; y += even[j][1]; }
+    return [x / (2 * r + 1), y / (2 * r + 1)];
+  });
 }
 
 // Pfeilspitze am Punkt b, Richtung von a nach b
@@ -134,7 +168,7 @@ export function shapeSvg(shape) {
   if (!shape || !Array.isArray(shape.points) || !shape.points.length) return '';
   const color = COLOR_OK.test(shape.color) ? shape.color : DEFAULTS.color;
   const p = shape.points.map(px), a = p[0], b = p[p.length - 1];
-  const style = shape.style === 'zigzag' && !['pen', 'line', 'arrow'].includes(shape.tool) ? 'solid' : shape.style;
+  const style = shape.style === 'zigzag' && !LINE_TOOLS.includes(shape.tool) ? 'solid' : shape.style;
   const line = list => `<polyline points="${pts(list)}" ${attrs(color, style === 'zigzag' ? 'solid' : style)}/>`;
   switch (shape.tool) {
     case 'cross': {
@@ -147,17 +181,22 @@ export function shapeSvg(shape) {
     }
     case 'rect':
       return `<rect x="${r1(Math.min(a[0], b[0]))}" y="${r1(Math.min(a[1], b[1]))}" width="${r1(Math.abs(b[0] - a[0]))}" height="${r1(Math.abs(b[1] - a[1]))}" rx="4" ${attrs(color, style)}/>`;
-    case 'arrow': {
-      const body = style === 'zigzag' ? zigzag([a, b], HEAD * 1.6) : [a, b];
+    case 'arrow':
+    case 'curve': {
+      const path = shape.tool === 'curve' ? smooth(p) : [a, b], len = pathLength(path);
+      if (len < 1) return '';
       // Die Linie endet unter der Spitze, sonst schaut ihr rundes Ende vorn heraus
-      const head = arrowHead(a, b), d = dist(a, b) || 1;
-      const end = [b[0] - (b[0] - a[0]) / d * STROKE, b[1] - (b[1] - a[1]) / d * STROKE];
-      return line([...body.slice(0, -1), end]) + `<polygon points="${pts(head)}" fill="${color}" stroke="${color}" stroke-width="${STROKE * 0.6}" stroke-linejoin="round"/>`;
+      const body = subPath(path, 0, Math.max(0, len - STROKE));
+      const drawn = style === 'zigzag' ? zigzag(body, Math.min(HEAD * 1.6, len)) : body;
+      // Richtung der Spitze: über die letzten HEAD Einheiten, damit ein Bogen am Ende nicht verkantet
+      const from = pointAt(path, Math.max(0, len - HEAD));
+      const head = arrowHead([from.x, from.y], b);
+      return line(drawn) + `<polygon points="${pts(head)}" fill="${color}" stroke="${color}" stroke-width="${STROKE * 0.6}" stroke-linejoin="round"/>`;
     }
     case 'line':
       return line(style === 'zigzag' ? zigzag([a, b]) : [a, b]);
     case 'pen':
-      return line(style === 'zigzag' && p.length > 1 ? zigzag(p) : p);
+      return line(style === 'zigzag' && p.length > 1 ? zigzag(smooth(p)) : p);
     default:
       return '';
   }

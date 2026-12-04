@@ -1,7 +1,7 @@
 // Tests für das Zeichnen beim Präsentieren
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSketch, startShape, extendShape, finishShape, shapeSvg, sketchSvg, zigzag, arrowHead, DEFAULTS } from '../web/js/draw.js';
+import { createSketch, startShape, extendShape, finishShape, shapeSvg, sketchSvg, zigzag, arrowHead, subPath, smooth, DEFAULTS } from '../web/js/draw.js';
 
 const opts = (tool, style = 'solid') => ({ ...DEFAULTS, tool, style });
 const drag = (tool, from, to, style) => finishShape(extendShape(startShape(opts(tool, style), from), to));
@@ -83,4 +83,43 @@ test('Fremde Werte aus dem anderen Fenster landen nicht im SVG', () => {
   assert.doesNotMatch(svg, /script/);
   assert.match(svg, new RegExp(DEFAULTS.color));
   assert.equal(sketchSvg('kaputt'), '');
+});
+
+// Viertelkreis von links unten nach rechts oben, wie mit der Hand gezogen
+function curve(style) {
+  let sh = startShape(opts('curve', style), [0.1, 0.8]);
+  for (let i = 1; i <= 30; i++) {
+    const a = Math.PI / 2 * i / 30;
+    sh = extendShape(sh, [0.1 + 0.3 * (1 - Math.cos(a)), 0.8 - 0.5 * Math.sin(a)]);
+  }
+  return finishShape(sh);
+}
+
+test('Bogenpfeil: alle Punkte zählen, Spitze folgt dem Ende des Bogens', () => {
+  const sh = curve('solid');
+  assert.ok(sh.points.length > 20);
+  const svg = shapeSvg(sh);
+  assert.match(svg, /<polyline /);
+  const tip = svg.match(/<polygon points="([^"]+)"/)[1].split(' ')[1].split(',').map(Number);
+  assert.deepEqual(tip, [640, 270]);
+  // Am Ende läuft der Bogen fast waagerecht: die Flügel der Spitze liegen links davon, ober- und unterhalb
+  const wings = svg.match(/<polygon points="([^"]+)"/)[1].split(' ').map(q => q.split(',').map(Number));
+  assert.ok(wings[0][0] < 640 && wings[2][0] < 640);
+  assert.ok(Math.abs(wings[0][1] - wings[2][1]) > 20);
+});
+
+test('Bogenpfeil gestrichelt und im Zickzack', () => {
+  assert.match(shapeSvg(curve('dashed')), /stroke-dasharray/);
+  const zz = shapeSvg(curve('zigzag'));
+  assert.ok(zz.match(/points="([^"]+)"/)[1].split(' ').length > 15);
+  assert.match(zz, /<polygon /);
+});
+
+test('Teilstück und Glätten behalten Anfang und Ende', () => {
+  assert.deepEqual(subPath([[0, 0], [100, 0], [100, 100]], 50, 150), [[50, 0], [100, 0], [100, 50]]);
+  const raw = [[0, 0], [10, 4], [20, -4], [30, 4], [40, -4], [50, 0]];
+  const sm = smooth(raw, 5);
+  assert.deepEqual(sm[0], [0, 0]);
+  assert.deepEqual(sm[sm.length - 1].map(Math.round), [50, 0]);
+  assert.ok(Math.max(...sm.slice(3, -3).map(q => Math.abs(q[1]))) < 4);
 });
