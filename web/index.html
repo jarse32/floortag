@@ -35,7 +35,8 @@
 <div id="shareBanner" class="sharebanner" hidden>
   <span><strong>Geteilte Ansicht</strong> · nur zum Ansehen, nichts wird gespeichert.</span>
   <button id="ownStateBtn" class="btn small ghost">Eigenen Stand öffnen</button>
-  <button id="adoptBtn" class="btn small ghost">Als eigenen Stand übernehmen</button>
+  <button id="mergeBtn" class="btn small ghost" title="Tags, Haken, Aufstellungen und Torbeschreibungen aus dem Link zu deinem Stand hinzufügen; doppelte werden erkannt">Mit eigenem Stand zusammenführen</button>
+  <button id="adoptBtn" class="btn small ghost" title="Deinen Stand für dieses Spiel durch den aus dem Link ersetzen">Als eigenen Stand übernehmen</button>
 </div>
 
 <section id="loader" class="loader">
@@ -101,6 +102,10 @@
   <details class="howto">
     <summary>Wie arbeite ich mit anderen zusammen?</summary>
     <p>Ein veröffentlichter Sync gilt für alle, die das Spiel öffnen. Wer ihn zuerst veröffentlicht, bekommt den Bearbeitungsschlüssel; damit kann ihn auch ein Co-Trainer oder ein zweites Gerät ändern. Alle anderen tragen unter „Veröffentlichen“ bei: Was noch fehlt, geht sofort online, Änderungen an schon Gesetztem werden ein Vorschlag für die Person mit dem Schlüssel. „Link teilen“ verschickt zusätzlich deine Tags zum Ansehen, ein Kettensymbol verschickt eine einzelne Szene.</p>
+  </details>
+  <details class="howto">
+    <summary>Ich habe in zwei Browsern getaggt. Wie bekomme ich das zusammen?</summary>
+    <p>Dein Stand liegt nur in dem Browser, in dem du gearbeitet hast. Zum Zusammenführen speicherst du im einen Browser unter „Tags“ die Tags („Tags speichern“) und nimmst im anderen „Tags hinzufügen“. Ohne Datei geht es auch: Im einen Browser „Link teilen“, den Link im anderen öffnen und „Mit eigenem Stand zusammenführen“ wählen. Doppelte Tags (gleicher Code, gleiches Team, höchstens eine Sekunde auseinander) kommen nur einmal, fehlende Angaben wie Spieler oder Ort werden ergänzt. Widersprechen sich Angaben, Aufstellungen oder Torbeschreibungen, gilt dein Stand, und die Meldung nennt die betroffenen Tore. Beides lässt sich direkt danach rückgängig machen. Beide Browser brauchen dasselbe Video, weil Tags an der Videozeit hängen.</p>
   </details>
   <details class="howto">
     <summary>Wie zeige ich Szenen in der Videobesprechung am Beamer?</summary>
@@ -174,7 +179,8 @@
       <ol id="tagList" class="taglist"></ol>
       <div class="export-actions" data-modes="analysis">
         <button id="saveTagsBtn" class="btn ghost">Tags speichern</button>
-        <label class="btn ghost file-btn">Tags laden<input type="file" id="tagsInput" accept=".json,application/json"></label>
+        <label class="btn ghost file-btn" title="Ersetzt deine Tags durch die aus der Datei">Tags laden<input type="file" id="tagsInput" accept=".json,application/json"></label>
+        <label class="btn ghost file-btn" title="Fügt die Tags aus der Datei zu deinen hinzu, z. B. aus einem anderen Browser; doppelte werden erkannt">Tags hinzufügen<input type="file" id="tagsMergeInput" accept=".json,application/json"></label>
       </div>
       <p id="tagNote" class="note" data-modes="analysis">Tags gehören dir und liegen getrennt vom Sync. Sie fließen in den Export für Videoanalyse und Schnitt ein.</p>
     </div>

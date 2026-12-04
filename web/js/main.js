@@ -3,7 +3,8 @@ import { state, ui } from './state.js';
 import { extractVideoId, fmt, fmtGame, esc } from './format.js';
 import { prepareGame, events, findEvent, periodLength, teamShort } from './game.js';
 import { timeOf, place, setMissing, addAnchor, removeAnchor, gameTimeFor, correctGameTime } from './sync.js';
-import { save, restore, ownVideos, videoChoice, setVideoChoice, hasOwnWork, pickVideo,buildSyncFile, syncFileName, applySyncFile, saveTags, buildTagFile, tagFileName, applyTagFile } from './storage.js';
+import { save, restore, ownVideos, videoChoice, setVideoChoice, hasOwnWork, pickVideo,buildSyncFile, syncFileName, applySyncFile, saveTags, buildTagFile, tagFileName, applyTagFile, readTagFile, readOwnTags, hasOwnSync } from './storage.js';
+import { mergeTagLayer, mergeSummary } from './merge.js';
 import { CATALOG, codeOf, addTag, findTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, inShootout } from './tags.js';
 import { buildClips, toSportscodeXml, toCsv, toEdl } from './export.js';
 import * as yt from './player.js';
@@ -700,12 +701,35 @@ $('#saveTagsBtn').addEventListener('click', () => download(tagFileName(), JSON.s
 $('#tagsInput').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   const n = $('#tagNote');
+  if (state.tags.length && !confirm(`„Tags laden“ ersetzt deine ${state.tags.length} Tags durch die aus der Datei. Willst du sie stattdessen zusammenführen, nimm „Tags hinzufügen“. Trotzdem ersetzen?`)) { e.target.value = ''; return; }
   try {
     const r = applyTagFile(JSON.parse(await f.text()));
     ui.tagId = null; commitTags();
     n.textContent = `${r.loaded} Tag(s) geladen` + (r.skipped ? `, ${r.skipped} mit unbekanntem Code übersprungen.` : '.');
   } catch (err) { n.textContent = err.message; }
   e.target.value = '';
+});
+
+// Tag-Datei zu den eigenen Tags hinzufügen (z. B. aus einem anderen Browser), Regeln in merge.js
+const ownLayer = () => ({ tags: state.tags, complete: state.complete, lineups: state.lineups, goalDesc: state.goalDesc });
+const goalName = id => { const ev = findEvent(id); return ev ? `${ev.home_goals}:${ev.guest_goals}` : `Tor ${id}`; };
+$('#tagsMergeInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = '';
+  let file;
+  try { file = readTagFile(JSON.parse(await f.text())); } catch (err) { $('#tagNote').textContent = err.message; return; }
+  // Tags hängen an der Videozeit: aus einem anderen Video passen sie nicht
+  if (file.videoId && state.videoId && file.videoId !== state.videoId) {
+    $('#tagNote').textContent = `Die Tag-Datei gehört zu einem anderen Video (${file.videoId}). Lade erst dieses Video, dann passen die Zeiten.`;
+    return;
+  }
+  const before = JSON.parse(JSON.stringify(ownLayer()));
+  const { result, stats } = mergeTagLayer(before, file);
+  Object.assign(state, result);
+  ui.tagId = null; commitTags();
+  const text = mergeSummary(stats, goalName) + (file.skipped ? ` ${file.skipped} mit unbekanntem Code übersprungen.` : '');
+  $('#tagNote').textContent = text;
+  showToast(text, ['Rückgängig', () => { Object.assign(state, before); ui.tagId = null; commitTags(); $('#tagNote').textContent = 'Zusammenführen rückgängig gemacht.'; }]);
 });
 
 // ===== Einstellungen =====
@@ -865,6 +889,39 @@ $('#adoptBtn').addEventListener('click', () => {
   setVideoChoice(state.game.id, state.videoId, ui.smVideo);
   leaveShared();
 });
+// Zusammenführen: Tags, Haken, Aufstellungen und Torbeschreibungen aus dem Link kommen zum eigenen Stand dazu.
+// Den Sync übernimmt nur, wer für dieses Video noch keinen eigenen hat; sonst bleibt der eigene Sync.
+$('#mergeBtn').addEventListener('click', () => {
+  if (!state.game) return;
+  const gid = state.game.id, vid = state.videoId;
+  const { result, stats } = mergeTagLayer(readOwnTags(gid, vid), ownLayer());
+  const withSync = !hasOwnSync(gid, vid);
+  const tagKey = `floortag-tags:${gid}:${vid || 'ohne-video'}`, syncKey = `floortag:${gid}:${vid || 'ohne-video'}`;
+  // Für „Rückgängig“ nach dem Neuladen: der Stand vorher
+  const undo = { tagKey, tagsBefore: localStorage.getItem(tagKey), syncKey: withSync ? syncKey : null };
+  state.sharedView = false;
+  if (withSync) { state.syncSource = null; save(); }
+  Object.assign(state, result);
+  saveTags();
+  setVideoChoice(gid, vid, ui.smVideo);
+  const text = mergeSummary(stats, goalName) + (withSync ? ' Den Sync aus dem Link hast du übernommen, weil es für dieses Video noch keinen eigenen gab.' : '');
+  try { sessionStorage.setItem(MERGED_KEY, JSON.stringify({ text, undo })); } catch (e) { /* ohne Meldung */ }
+  leaveShared();
+});
+// Nach dem Zusammenführen lädt die Seite neu: dann Meldung mit „Rückgängig“ zeigen
+const MERGED_KEY = 'floortag:merged';
+// Erst nach dem Start des Moduls (showToast nutzt Variablen, die weiter unten angelegt werden)
+setTimeout(function showMerged() {
+  let m = null;
+  try { m = JSON.parse(sessionStorage.getItem(MERGED_KEY) || 'null'); sessionStorage.removeItem(MERGED_KEY); } catch (e) { return; }
+  if (!m || state.sharedView || location.hash.startsWith(SHARE_PREFIX)) return;
+  showToast(`Zusammengeführt: ${m.text}`, ['Rückgängig', () => {
+    const u = m.undo;
+    if (u.tagsBefore == null) localStorage.removeItem(u.tagKey); else localStorage.setItem(u.tagKey, u.tagsBefore);
+    if (u.syncKey) localStorage.removeItem(u.syncKey);
+    location.reload();
+  }]);
+}, 0);
 // Präsentieren: Seite „Szenen“ mit nur diesem Spiel; in der geteilten Ansicht mit dem Stand aus dem Link (#ft=…)
 $('#presentLink').addEventListener('click', e => {
   if (!state.game) return;

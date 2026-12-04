@@ -150,18 +150,37 @@ export function buildTagFile() {
 export function tagFileName() {
   return `floortag-tags-${state.game.id}-${state.videoId || 'ohne-video'}.json`;
 }
-// Übernimmt eine Tag-Datei; unbekannte Codes (z. B. aus einem neueren Standard) werden übersprungen
-export function applyTagFile(d) {
-  if (d.format !== 'floortag-tags') throw new Error('Das ist keine FloorTag-Tag-Datei.');
+// Liest eine Tag-Datei als Tag-Ebene { tags, complete, lineups, goalDesc };
+// unbekannte Codes (z. B. aus einem neueren Standard) werden übersprungen
+export function readTagFile(d) {
+  if (!d || d.format !== 'floortag-tags') throw new Error('Das ist keine FloorTag-Tag-Datei.');
   if ((d.version || 1) > 1) throw new Error('Diese Tag-Datei stammt aus einer neueren FloorTag-Version.');
   if (d.game_id !== state.game.id) throw new Error(`Die Tag-Datei gehört zu Spiel ${d.game_id}, geladen ist Spiel ${state.game.id}.`);
-  const tags = (d.tags || []).filter(t => t && codeOf(t.code) && typeof t.v === 'number');
-  state.tags = tags.map(t => ({ players: { home: null, guest: null }, comment: '', place: null, outcome: null, ...t }))
+  const tags = (d.tags || []).filter(t => t && codeOf(t.code) && typeof t.v === 'number')
+    .map(t => ({ players: { home: null, guest: null }, comment: '', place: null, outcome: null, ...t }))
     .sort((a, b) => a.v - b.v);
-  state.complete = d.complete || {};
-  state.lineups = d.lineups || {};
-  state.goalDesc = d.goal_descriptions || {};
-  return { loaded: state.tags.length, skipped: (d.tags || []).length - state.tags.length };
+  return {
+    tags, complete: d.complete || {}, lineups: d.lineups || {}, goalDesc: d.goal_descriptions || {},
+    videoId: d.video_id || null, skipped: (d.tags || []).length - tags.length
+  };
+}
+// Übernimmt eine Tag-Datei und ersetzt die eigenen Tags
+export function applyTagFile(d) {
+  const f = readTagFile(d);
+  state.tags = f.tags; state.complete = f.complete; state.lineups = f.lineups; state.goalDesc = f.goalDesc;
+  return { loaded: f.tags.length, skipped: f.skipped };
+}
+// Eigene Tag-Ebene eines Spiels aus dem Browser lesen, ohne den geladenen Zustand zu ändern (für die geteilte Ansicht)
+export function readOwnTags(gameId, videoId) {
+  try {
+    const d = JSON.parse(localStorage.getItem(`floortag-tags:${gameId}:${videoId || 'ohne-video'}`) || 'null');
+    if (!d) return { tags: [], complete: {}, lineups: {}, goalDesc: {} };
+    if (Array.isArray(d)) return { tags: d, complete: {}, lineups: {}, goalDesc: {} };
+    return { tags: d.tags || [], complete: d.complete || {}, lineups: d.lineups || {}, goalDesc: d.goalDesc || {} };
+  } catch (e) { return { tags: [], complete: {}, lineups: {}, goalDesc: {} }; }
+}
+export function hasOwnSync(gameId, videoId) {
+  try { return !!localStorage.getItem(`floortag:${gameId}:${videoId || 'ohne-video'}`); } catch (e) { return false; }
 }
 
 // Sync-Datei zum Herunterladen

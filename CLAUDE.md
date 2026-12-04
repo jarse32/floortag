@@ -24,7 +24,7 @@ php -S localhost:8000 -t web   # im Repo-Wurzelverzeichnis
 # dann http://localhost:8000/?spiel=58668
 ```
 
-Tests ohne Abhängigkeiten und ohne echten Key: `npm test` (Sync-Logik, freie Anker, Kapitel, Sync-Datei, Analyse-Export, Überzahlphasen, Tags, Zeichnen; `node --test`) und `npm run test:proxy`. Änderungen an `sync.js`, `game.js` oder `chapters.js` immer mit `npm test` prüfen.
+Tests ohne Abhängigkeiten und ohne echten Key: `npm test` (Sync-Logik, freie Anker, Kapitel, Sync-Datei, Analyse-Export, Überzahlphasen, Tags, Zeichnen, Zusammenführen; `node --test`) und `npm run test:proxy`. Änderungen an `sync.js`, `game.js` oder `chapters.js` immer mit `npm test` prüfen.
 
 Testfall: Spiel 58668 (2. FBL Herren Nord/West, Baltic Storms – TV Eiche Horn Bremen, 5:4), Video `lfIFpRsE55I`. Die JSON liegt anonymisiert in `fixtures/spiel_58668.json`: Spieler heißen „Spieler Heim 7“ bzw. „Spieler Gast 12“ (Vorname „Spieler“, Nachname nach Team und Rückennummer), fortlaufende Fantasie-IDs ab 1001, Trainer und Schiedsrichter ebenfalls Platzhalter; Rückennummern, `youth`/`goalkeeper`/`captain` und Ereignisse sind echt.
 
@@ -113,6 +113,13 @@ Repo: öffentlich auf GitHub unter `jarse32/floortag`, Branch `main`, Quellcode 
 - „Link teilen“ (Kopfzeile, Sync und Analyse) schreibt Sync, Tags, Haken und Aufstellungen kompakt und komprimiert (`deflate-raw`, base64url) in den Teil hinter `#ft=` (`web/js/share.js`). Der wird nie an den Server übertragen. Namen stehen nicht im Link, nur Rückennummern.
 - Wer den Link öffnet, sieht das Spiel fest im Modus Ansehen. Es wird nichts im Browser gespeichert (`state.sharedView`), der eigene Stand bleibt unberührt. Jugendspieler erscheinen dort immer nur mit Rückennummer. Der Balken bietet „Eigenen Stand öffnen“ und „Als eigenen Stand übernehmen“ (mit Rückfrage).
 - Größe: etwa 3 kB bei 400 Tags.
+- „Mit eigenem Stand zusammenführen“ im Balken: Tag-Ebene aus dem Link kommt zum eigenen Stand dazu (Regeln siehe „Zusammenführen“), den Sync übernimmt nur, wer für das Video noch keinen eigenen hat. Danach lädt die Seite neu; die Meldung mit „Rückgängig“ kommt über `sessionStorage` (`floortag:merged`).
+
+## Zusammenführen (zwei Browser, seit 04.12.2026)
+
+- Der eigene Stand liegt nur im `localStorage` eines Browsers. Zum Zusammenführen: „Tags hinzufügen“ im Reiter „Tags“ (Tag-Datei aus dem anderen Browser, gleiches Video nötig) oder der Teilen-Link. „Tags laden“ ersetzt weiterhin, fragt aber nach, wenn eigene Tags da sind.
+- Logik ohne DOM in `web/js/merge.js` (`mergeTagLayer`, `mergeSummary`): Tags mit gleicher ID oder gleichem Code, Team und höchstens 1 s Abstand (`SAME_TAG_SEC`) gelten als derselbe; der eigene bleibt, leere Angaben (Spieler, Ort, Ergebnis, Kommentar, Ende, Penaltyschießen) werden ergänzt. Wiederholbar ohne Dubletten, auch bei Teilen-Links (die tragen keine Tag-IDs, `s0`, `s1` … werden ersetzt). „Schüsse vollständig“: oder. Aufstellungen und Torbeschreibungen (je Frage, Rohfelder je Feld): Fehlendes übernehmen, bei Widerspruch gilt der eigene Stand, die Tore stehen in der Meldung.
+- Grundsätzlich besser wird es erst mit geräteübergreifendem Stand: als Zwischenlösung denkbar „Geräte verbinden“ (Stand im Browser verschlüsselt auf dem Server, Schlüssel nur in den eigenen Browsern), endgültig mit Etappe 4.
 
 ## Link zu einer Szene
 
