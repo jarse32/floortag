@@ -19,6 +19,7 @@ import { hasConsent, giveConsent } from './consent.js';
 import { installTooltips } from './tooltip.js';
 import * as yt from './player.js';
 import { groupByDay, defaultDay, dayRange } from './schedule.js';
+import { buildBackup, readBackup, planImport, importSummary } from './backup.js';
 
 const $ = s => document.querySelector(s);
 const view = { tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
@@ -61,6 +62,78 @@ function removeGame(g) {
   for (const prefix of ['floortag', 'floortag-tags', 'floortag-meta']) {
     try { localStorage.removeItem(`${prefix}:${g.gameId}:${g.video}`); } catch (e) { /* ignorieren */ }
   }
+}
+
+// ===== Sicherung aller Stände (Logik in backup.js) =====
+// Einspielen schreibt die Schlüssel, merkt sich den Stand davor und lädt die Seite neu;
+// geänderte Spiele bekommen dabei neue Eckdaten (fillMissingMeta). Der Bericht kommt über sessionStorage.
+const IMPORT_KEY = 'floortag:import';
+function localEntries() {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k) out[k] = localStorage.getItem(k); }
+  return out;
+}
+function downloadBackup() {
+  const b = buildBackup(localEntries());
+  if (!b.games) { showReport('<p>In diesem Browser gibt es noch keine Spiele zum Sichern.</p>'); return; }
+  const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `floortag-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  showReport(`<p>${b.games === 1 ? '1 Spiel' : `${b.games} Spiele`} gesichert. Spiel die Datei im anderen Browser in der Übersicht über „Sicherung einspielen“ ein.</p>`);
+}
+async function restoreBackup(file) {
+  let items;
+  try { items = readBackup(JSON.parse(await file.text())); } catch (e) { showReport(`<p>${esc(e.message || 'Die Datei lässt sich nicht lesen.')}</p>`); return; }
+  const own = localEntries();
+  const { writes, report } = planImport(own, items);
+  if (!Object.keys(writes).length) { showReport(`<p>${esc(importSummary(report))}</p>`); return; }
+  const before = {};
+  try {
+    for (const [k, v] of Object.entries(writes)) {
+      before[k] = own[k] ?? null;
+      if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+    }
+  } catch (e) {
+    // Speicher voll: Angefangenes zurücknehmen
+    for (const [k, v] of Object.entries(before)) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (err) { /* ignorieren */ } }
+    showReport('<p>Der Speicher dieses Browsers ist voll. Es wurde nichts eingespielt.</p>');
+    return;
+  }
+  try { sessionStorage.setItem(IMPORT_KEY, JSON.stringify({ before, report })); } catch (e) { /* ohne Bericht */ }
+  location.reload();
+}
+function showReport(html) {
+  const box = $('#backupReport');
+  box.innerHTML = `${html}<button class="btn small quiet" data-report-close>Schließen</button>`;
+  box.hidden = false;
+}
+// Bericht nach dem Einspielen: Zusammenfassung, Spiele mit Hinweisen, „Rückgängig“
+function showImportReport() {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(IMPORT_KEY) || 'null'); } catch (e) { return; }
+  if (!d) return;
+  const notes = d.report.games.filter(g => g.status !== 'same').map(g => {
+    const bits = [g.status === 'new' ? 'neu' : 'ergänzt'];
+    if (g.status === 'merged' && g.tagsAdded) bits.push(g.tagsAdded === 1 ? '1 Tag dazu' : `${g.tagsAdded} Tags dazu`);
+    if (g.syncTaken && g.status === 'merged') bits.push('Sync aus der Sicherung');
+    if (g.syncKept) bits.push('eigener Sync bleibt, der aus der Sicherung weicht ab');
+    if (g.tagConflicts) bits.push(`bei ${g.tagConflicts === 1 ? '1 Tag' : `${g.tagConflicts} Tags`} abweichende Angaben, deine gelten`);
+    if (g.conflicts && g.conflicts.length) bits.push(`abweichende Aufstellung oder Beschreibung bei ${g.conflicts.length === 1 ? '1 Tor' : `${g.conflicts.length} Toren`}, deine gelten`);
+    return `<li><a href="${gameUrl(g.gameId, g.video)}">${esc(g.label)}</a>: ${esc(bits.join(', '))}</li>`;
+  }).join('');
+  showReport(`<p><strong>Sicherung eingespielt.</strong> ${esc(importSummary(d.report))}</p>${notes ? `<ul>${notes}</ul>` : ''}<button class="btn small ghost" data-report-undo>Rückgängig</button>`);
+  $('#backupReport').dataset.undo = '1';
+}
+function undoImport() {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(IMPORT_KEY) || 'null'); } catch (e) { /* nichts */ }
+  if (!d) return;
+  for (const [k, v] of Object.entries(d.before)) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* ignorieren */ } }
+  sessionStorage.removeItem(IMPORT_KEY);
+  location.reload();
 }
 
 // ===== Darstellung =====
@@ -492,8 +565,18 @@ async function init() {
   const fromUrl = leagueIdFrom(params.get('liga'));
   // Ohne eigene Spiele gleich die Ligen zeigen; ?reiter=tore öffnet die Tore
   const wantGoals = params.get('reiter') === 'tore';
-  setTab(wantGoals ? 'goals' : fromUrl || !games.length ? 'league' : 'mine');
+  // Nach dem Einspielen einer Sicherung: Bericht unter „Deine Spiele“
+  let imported = false;
+  try { imported = !!sessionStorage.getItem(IMPORT_KEY); } catch (e) { /* ohne */ }
+  setTab(imported ? 'mine' : wantGoals ? 'goals' : fromUrl || !games.length ? 'league' : 'mine');
   renderMine(games);
+  showImportReport();
+  $('#backupBtn').addEventListener('click', downloadBackup);
+  $('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreBackup(f); });
+  $('#backupReport').addEventListener('click', e => {
+    if (e.target.closest('[data-report-undo]')) undoImport();
+    else if (e.target.closest('[data-report-close]')) { $('#backupReport').hidden = true; try { sessionStorage.removeItem(IMPORT_KEY); } catch (err) { /* ignorieren */ } }
+  });
   loadLeagueList(games);
   // Für nachberechnete Stände: Profil der Torbeschreibung braucht das Vokabular
   try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Profil */ }

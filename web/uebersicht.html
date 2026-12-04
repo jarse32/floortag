@@ -32,7 +32,13 @@
   </div>
 
   <section id="minePanel" class="ov-panel">
-    <p class="note">Alle Spiele, die du in diesem Browser bearbeitet hast, mit ihrer Stufe. Stände aus anderen Browsern oder von anderen Personen erscheinen hier nicht.</p>
+    <p class="note">Alle Spiele, die du in diesem Browser bearbeitet hast, mit ihrer Stufe. Stände aus anderen Browsern oder von anderen Personen erscheinen hier nicht. Aus einem anderen Browser oder Gerät holst du sie mit „Alle Stände sichern“ dort und „Sicherung einspielen“ hier.</p>
+    <div class="ov-backup">
+      <button id="backupBtn" class="btn small ghost" title="Sync, Tags, gewählte Videos und Bearbeitungsschlüssel aller Spiele dieses Browsers als Datei herunterladen">Alle Stände sichern</button>
+      <label class="btn small ghost file-btn" title="Sicherung aus einem anderen Browser mit deinem Stand zusammenführen; doppelte Tags werden erkannt">Sicherung einspielen<input type="file" id="restoreInput" accept=".json,application/json"></label>
+      <span class="note">Die Datei enthält deine Bearbeitungsschlüssel. Gib sie nicht weiter.</span>
+    </div>
+    <div id="backupReport" class="ov-report" role="status" hidden></div>
     <div id="mineFilter" class="segbtns ov-filter" role="group" aria-label="Nach Stufe filtern"></div>
     <div id="mineList" class="ov-list"></div>
   </section>

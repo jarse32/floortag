@@ -366,6 +366,12 @@ main.overview { display: block; max-width: 1100px; margin: 0 auto; padding: 1.5r
 .ov-step { width: 14px; height: 6px; border-radius: 2px; background: var(--line); }
 .ov-step.on { background: var(--pine); }
 .ov-empty { color: var(--muted); padding: 1rem 0; }
+/* Sicherung aller Stände und Bericht nach dem Einspielen */
+.ov-backup { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .9rem; }
+.ov-backup .note { margin: 0; }
+.ov-report:not([hidden]) { display: grid; gap: .5rem; justify-items: start; margin: 0 0 1rem; padding: .8rem 1rem; border: 1px solid var(--line); border-left: 4px solid var(--pine); border-radius: 8px; background: var(--surface); }
+.ov-report p, .ov-report ul { margin: 0; }
+.ov-report ul { padding-left: 1.2rem; font-size: .9rem; }
 .ov-details .ov-pub { margin: 0 .4rem 0 0; }
 .ov-ago { color: var(--ink); }
 .ov-quick { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: -.2rem 0 1rem; }
