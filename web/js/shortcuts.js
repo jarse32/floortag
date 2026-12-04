@@ -47,7 +47,16 @@ export const SCENES_SHORTCUTS = [
     [k('B', '.'), 'Bild schwarz'],
     [k('E'), 'Einblendung noch einmal zeigen, zweimal: aus'],
     [k('Y'), 'YouTube-Bedienung freigeben'],
+    [k('D'), 'Zeichnen an / aus (hält das Video an)'],
     [k('Esc'), 'Präsentation beenden']
+  ] },
+  { title: 'Beim Zeichnen', items: [
+    [k('1', '…', '6'), 'Farbe'],
+    [k('Z', '⌘/Strg+Z'), 'letzten Schritt zurück'],
+    [k('⇧Z', '⇧⌘Z'), 'wiederholen'],
+    [k('C'), 'alles löschen'],
+    [k('Leertaste'), 'weiterspielen, Zeichnung verschwindet'],
+    [k('Esc'), 'Zeichnen beenden']
   ] },
   { title: 'Allgemein', items: [[k('?'), 'diese Übersicht']] }
 ];

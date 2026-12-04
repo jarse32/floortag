@@ -521,6 +521,30 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
   .sc-stage.presenting .player-wrap:has(> .pr-pause:not([hidden])) .pr-bar { top: 2.6rem; }
 }
 
+/* Zeichnen: SVG über dem Video (Formen aus draw.js), mit dunklem Saum, damit Farben auf hellem Boden und dunklem Trikot wirken */
+.pr-draw { display: none; }
+.sc-stage.presenting .pr-draw { display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pr-draw svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); }
+.sc-stage.drawing .pr-draw { pointer-events: auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sc-stage.drawing .pr-shield, .sc-stage.presenting.drawing .pr-bar, .sc-stage.drawing .pr-pause { display: none; }
+.pr-drawbar[hidden] { display: none; }
+.pr-drawbar:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem .7rem; align-items: center; justify-content: center; position: absolute; left: 50%; top: 1rem; z-index: 4;
+  transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .45rem .6rem; border-radius: 8px; background: var(--ovl-bg); color: var(--ovl-ink); }
+.dr-group { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.dr-btn { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding: 0; border: 1px solid rgba(255, 255, 255, .3); border-radius: 6px; background: transparent; color: var(--ovl-ink); cursor: pointer; }
+.dr-btn svg { width: 1.3rem; height: 1.3rem; }
+.dr-btn[aria-pressed="true"] { background: var(--ovl-home); border-color: var(--ovl-home); color: #0E1813; }
+.dr-btn:disabled { opacity: .35; cursor: default; }
+.dr-color { width: 2rem; height: 2rem; padding: 0; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: var(--c); cursor: pointer; }
+.dr-color[aria-pressed="true"] { outline: 3px solid var(--ovl-ink); outline-offset: 2px; }
+.pr-drawbar .btn.ghost { color: var(--ovl-ink); border-color: rgba(255, 255, 255, .3); }
+.pr-drawbar .btn.ghost:disabled { opacity: .4; }
+.pr-drawbar .sc-chip { background: transparent; color: var(--ovl-ink); border-color: rgba(255, 255, 255, .3); }
+.pr-drawbar .sc-chip[aria-pressed="true"] { background: var(--ovl-home); border-color: var(--ovl-home); color: #0E1813; }
+.sc-stage.touch .dr-btn, .sc-stage.touch .dr-color, .sc-stage.touch .pr-drawbar .btn, .sc-stage.touch .pr-drawbar .sc-chip { min-width: 44px; min-height: 44px; }
+.sc-stage.touch .dr-color { border-radius: 50%; }
+@container (max-width: 600px) { .pr-drawbar [data-dr="keep"] { display: none; } .pr-drawbar:not([hidden]) { top: .5rem; gap: .3rem; } }
+
 /* Referentenansicht: Video läuft im Beamer-Fenster, hier aktuelle und nächste Szene mit Restzeit und Bedienleiste */
 .pr-remote { display: none; }
 .sc-stage.remote .player-wrap { aspect-ratio: auto; min-height: 20rem; display: flex; flex-direction: column; gap: 1rem; padding: 1.2rem 1.4rem; background: var(--ovl-panel); color: var(--ovl-ink); }
@@ -536,6 +560,14 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .prr-next { margin: 0; color: var(--ovl-muted); }
 .sc-stage.remote .pr-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; position: static; transform: none; opacity: 1; pointer-events: auto; width: auto; max-width: none; justify-content: flex-start; margin-top: auto; padding: 0; background: none; }
 .sc-stage.remote .pr-bar > * { flex: none; }
+/* Zeichnen in der Referentenansicht: leere 16:9-Fläche, die Zeichnung erscheint im Beamer-Fenster über dem Video */
+.sc-stage.remote .pr-remote { order: 0; }
+.sc-stage.remote .pr-draw { order: 1; }
+.sc-stage.remote .pr-drawbar { order: 2; }
+.sc-stage.remote .pr-bar { order: 3; }
+.sc-stage.remote.drawing .pr-draw, .sc-stage.remote.has-drawing .pr-draw { display: block; position: relative; flex: none; width: min(100%, 48rem); aspect-ratio: 16 / 9; border-radius: 6px;
+  background: linear-gradient(rgba(255, 255, 255, .05), rgba(255, 255, 255, .05)), var(--ovl-panel); outline: 1px solid rgba(255, 255, 255, .2); }
+.sc-stage.remote .pr-drawbar:not([hidden]) { position: static; transform: none; width: auto; max-width: none; justify-content: flex-start; padding: 0; background: none; }
 
 /* Beamer-Fenster (praesentation.html) */
 body.beamer-page { margin: 0; min-height: 100vh; overflow: hidden; background: #000; }

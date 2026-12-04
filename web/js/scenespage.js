@@ -16,6 +16,7 @@ import * as yt from './player.js';
 import { overlayText } from './overlay.js';
 import { mountStage, EMPTY_MODEL } from './stageview.js';
 import { createRemote } from './remoteplayer.js';
+import { TOOLS, STYLES, COLORS, DEFAULTS, createSketch, startShape, extendShape, finishShape } from './draw.js';
 import { SHARE_PREFIX, decodeShare, applySharePayload } from './share.js';
 import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
@@ -34,13 +35,18 @@ const view = {
   present: false, stopped: null, black: false, // Präsentieren: aktiv, Szene, an deren Ende angehalten wurde, Bild schwarz
   ytControls: false, switching: null, // YouTube-Bedienung freigegeben; Szenenwechsel, bei dem das Bild schwarz bleibt, bis das Video läuft
   remote: false, // Präsentation im Beamer-Fenster, hier die Referentenansicht
+  draw: false, // Zeichnen: Video angehalten, Zeiger malt statt zu steuern
   single: null, // Einzelspiel: { g, data, video, shared, pub, league } statt Liga
   overlayUntil: 0 // bis wann die Einblendung unten links steht (danach blendet sie aus, außer „Einblendung bleibt“)
 };
 // Vorlieben fürs Präsentieren (nur diese werden gespeichert)
 const PRESENT_PREFS = 'floortag:present';
-const pres = { stopAfter: true, overlay: true, overlayKeep: false, players: false };
+// Zeichnen: Werkzeug, Linienart, Farbe und ob die Zeichnung beim Weiterspielen stehen bleibt
+const pres = { stopAfter: true, overlay: true, overlayKeep: false, players: false, drawTool: DEFAULTS.tool, drawStyle: DEFAULTS.style, drawColor: DEFAULTS.color, drawKeep: false };
 try { Object.assign(pres, JSON.parse(localStorage.getItem(PRESENT_PREFS) || '{}')); } catch (e) { /* ignorieren */ }
+if (!TOOLS.some(([k]) => k === pres.drawTool)) pres.drawTool = DEFAULTS.tool;
+if (!STYLES.some(([k]) => k === pres.drawStyle)) pres.drawStyle = DEFAULTS.style;
+if (!COLORS.some(([k]) => k === pres.drawColor)) pres.drawColor = DEFAULTS.color;
 function savePresent() { try { localStorage.setItem(PRESENT_PREFS, JSON.stringify(pres)); } catch (e) { /* ignorieren */ } }
 
 async function getJson(url) {
@@ -413,6 +419,7 @@ function play(i) {
   const s = filtered()[i]; if (!s) return;
   view.current = sceneKey(s);
   view.stopped = null; view.black = false;
+  leaveDraw(); sketch.reset(); // neue Szene: leeres Blatt
   if (view.present) startSwitch(s);
   if (!hasConsent()) {
     view.pending = { video: s.video, t: s.start };
@@ -484,15 +491,19 @@ function presentModel(list, i) {
     overlay: pres.overlay && s && !view.black && !carding ? { title: t.title, line: t.line, side: s.side || '', faded: !pres.overlayKeep && Date.now() >= view.overlayUntil } : null,
     // Ankündigung beim Szenenwechsel: groß die Szenenart, darunter Situation und Spiel
     card: carding ? { count: `Szene ${i + 1} von ${list.length}`, code: t.code, detail: t.detail, title: t.title, side: s.side || '' } : null,
-    pause, black: view.black, switching: !!view.switching, ytControls: view.ytControls
+    pause, black: view.black, switching: !!view.switching, ytControls: view.ytControls,
+    drawing: view.switching ? null : drawingShapes()
   };
 }
 function renderPresent(list = filtered(), i = list.findIndex(s => sceneKey(s) === view.current)) {
   stage.classList.toggle('presenting', view.present && !view.remote);
   stage.classList.toggle('remote', view.present && view.remote);
   const model = presentModel(list, i);
-  renderStage(view.remote ? EMPTY_MODEL : model);
+  lastModel = model;
+  // Referentenansicht: die Zeichnung steht hier auf einer leeren 16:9-Fläche, das Video läuft im Beamer-Fenster
+  renderStage(view.remote ? { ...EMPTY_MODEL, drawing: model.drawing } : model);
   if (remote) remote.render(model);
+  renderDrawBar();
   if (view.remote) renderRemote(list, i);
   const s = list[i];
   $('#prCount').textContent = s ? `${i + 1} / ${list.length}` : '';
@@ -501,6 +512,7 @@ function renderPresent(list = filtered(), i = list.findIndex(s => sceneKey(s) ==
   stage.querySelector('[data-pr="overlay"]').setAttribute('aria-pressed', String(pres.overlay));
   stage.querySelector('[data-pr="players"]').setAttribute('aria-pressed', String(pres.players));
   stage.querySelector('[data-pr="keep"]').setAttribute('aria-pressed', String(pres.overlayKeep));
+  stage.querySelector('[data-pr="draw"]').setAttribute('aria-pressed', String(view.draw));
   const ytb = stage.querySelector('[data-pr="yt"]');
   ytb.setAttribute('aria-pressed', String(view.ytControls));
   ytb.textContent = view.ytControls ? 'Fertig' : 'YouTube-Bedienung';
@@ -626,7 +638,8 @@ async function placeOnOtherScreen(win) {
 }
 function exitPresent() {
   if (!view.present) return;
-  view.present = false; view.stopped = null; view.black = false; view.ytControls = false; endSwitch();
+  view.present = false; view.stopped = null; view.black = false; view.ytControls = false;
+  leaveDraw(); sketch.reset(); endSwitch();
   if (remote) {
     const r = remote, win = r.win;
     remote = null; out = yt; view.remote = false;
@@ -667,6 +680,9 @@ function presentAction(a) {
   else if (a === 'again') { if (i >= 0) play(i); }
   else if (a === 'toggle') {
     if (view.black) setBlack(false);
+    // Weiterspielen beendet das Zeichnen und wischt die Zeichnung weg (außer „Beim Weiterspielen behalten“)
+    leaveDraw();
+    if (!out.isPlaying() && !pres.drawKeep) sketch.clear();
     if (i < 0) play(0); else out.togglePlay();
   } else if (a === 'black') setBlack(!view.black);
   else if (a === 'stop') { pres.stopAfter = !pres.stopAfter; savePresent(); }
@@ -678,6 +694,7 @@ function presentAction(a) {
   } else if (a === 'keep') { pres.overlayKeep = !pres.overlayKeep; savePresent(); if (!pres.overlayKeep) showOverlayFor(); }
   else if (a === 'players') { pres.players = !pres.players; savePresent(); }
   else if (a === 'yt') view.ytControls = !view.ytControls;
+  else if (a === 'draw') { if (view.draw) leaveDraw(); else enterDraw(); }
   else if (a === 'exit') exitPresent();
   renderNow();
 }
@@ -704,6 +721,138 @@ shield.addEventListener('pointerup', e => {
   }
 });
 shield.addEventListener('click', () => { if (touchUi) return; activity(); presentAction('toggle'); });
+
+// ===== Zeichnen beim Präsentieren =====
+// Video anhalten und Linien, Pfeile und Formen einzeichnen (Logik in draw.js). Die Zeichnung ist Teil des
+// Bühnenmodells und erscheint so auch im Beamer-Fenster. Sie gilt nur für die Szene: Szenenwechsel und
+// Weiterspielen wischen sie weg, Rückgängig holt auch „Alles löschen“ zurück.
+const sketch = createSketch();
+let draft = null, drawPointer = null, penSeen = false, lastModel = EMPTY_MODEL, drawFrame = 0;
+const drawLayer = stage.querySelector('.pr-draw');
+const drawBar = $('#drawBar');
+function drawingShapes() { return draft ? [...sketch.shapes, draft] : sketch.shapes; }
+function enterDraw() {
+  if (!view.present) return;
+  if (view.switching) endSwitch();
+  if (view.black) setBlack(false);
+  if (out.isPlaying()) out.pause();
+  view.draw = true;
+  stage.classList.add('drawing');
+  drawBar.hidden = false;
+}
+function leaveDraw() {
+  view.draw = false; draft = null; drawPointer = null;
+  stage.classList.remove('drawing');
+  drawBar.hidden = true;
+}
+// Beim Ziehen nur die Zeichnung erneuern, höchstens einmal pro Bild
+function refreshDrawing() {
+  if (drawFrame) return;
+  drawFrame = requestAnimationFrame(() => {
+    drawFrame = 0;
+    const m = { ...lastModel, drawing: drawingShapes() };
+    lastModel = m;
+    renderStage(view.remote ? { ...EMPTY_MODEL, drawing: m.drawing } : m);
+    if (remote) remote.render(m);
+    renderDrawBar();
+  });
+}
+function drawAction(a) {
+  if (a === 'undo') sketch.undo();
+  else if (a === 'redo') sketch.redo();
+  else if (a === 'clear') { if (sketch.shapes.length) { sketch.clear(); showToast('Zeichnung gelöscht. Z holt sie zurück.'); } }
+  else if (a === 'keep') { pres.drawKeep = !pres.drawKeep; savePresent(); }
+  else if (a === 'done') leaveDraw();
+  renderNow();
+}
+const ICONS = {
+  pen: '<path d="M4 17c3-6 5 2 8-4s5-3 8-7"/>',
+  line: '<path d="M5 19 19 5"/>',
+  arrow: '<path d="M5 19 18 6M10 6h8v8"/>',
+  ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6"/>',
+  rect: '<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
+  cross: '<path d="m6 6 12 12M18 6 6 18"/>',
+  solid: '<path d="M3 12h18"/>',
+  dashed: '<path d="M3 12h4m4 0h4m4 0h2"/>',
+  zigzag: '<path d="m3 12 3-4 3 8 3-8 3 8 3-8 3 4"/>'
+};
+const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+$('#drawTools').innerHTML = TOOLS.map(([k, l]) => `<button class="dr-btn" data-tool="${k}" aria-label="${l}" title="${l}">${icon(k)}</button>`).join('');
+$('#drawStyles').innerHTML = STYLES.map(([k, l]) => `<button class="dr-btn" data-style="${k}" aria-label="${l}" title="${l}">${icon(k)}</button>`).join('');
+$('#drawColors').innerHTML = COLORS.map(([c, l], i) => `<button class="dr-color" data-color="${c}" style="--c:${c}" aria-label="${l}" title="${l} (${i + 1})"></button>`).join('');
+function renderDrawBar() {
+  if (drawBar.hidden) return;
+  // Zickzack gibt es nur bei Linien, beim Kreuz gar keine Linienart
+  const lineTool = ['pen', 'line', 'arrow'].includes(pres.drawTool);
+  drawBar.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === pres.drawTool)));
+  drawBar.querySelectorAll('[data-style]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.style === pres.drawStyle));
+    b.disabled = pres.drawTool === 'cross' || (b.dataset.style === 'zigzag' && !lineTool);
+  });
+  drawBar.querySelectorAll('[data-color]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === pres.drawColor)));
+  drawBar.querySelector('[data-dr="undo"]').disabled = !sketch.canUndo();
+  drawBar.querySelector('[data-dr="redo"]').disabled = !sketch.canRedo();
+  drawBar.querySelector('[data-dr="clear"]').disabled = !sketch.shapes.length;
+  drawBar.querySelector('[data-dr="keep"]').setAttribute('aria-pressed', String(pres.drawKeep));
+}
+function setDrawPref(key, value) {
+  pres[key] = value;
+  // Zickzack nur bei Linien: bei Formen auf durchgezogen zurück
+  if (pres.drawStyle === 'zigzag' && !['pen', 'line', 'arrow'].includes(pres.drawTool)) pres.drawStyle = 'solid';
+  savePresent(); renderDrawBar();
+}
+drawBar.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tool) setDrawPref('drawTool', b.dataset.tool);
+  else if (b.dataset.style) setDrawPref('drawStyle', b.dataset.style);
+  else if (b.dataset.color) setDrawPref('drawColor', b.dataset.color);
+  else if (b.dataset.dr) drawAction(b.dataset.dr);
+});
+// Tasten beim Präsentieren rund ums Zeichnen; true, wenn die Taste verbraucht ist
+function drawKey(e) {
+  const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  if (e.altKey) return false;
+  // Z bzw. ⌘/Strg+Z zurück, mit Umschalt (oder Strg+Y) wiederholen
+  if (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey)) {
+    const redo = k === 'y' || e.shiftKey;
+    if (!view.draw && !(redo ? sketch.canRedo() : sketch.canUndo())) return false;
+    drawAction(redo ? 'redo' : 'undo'); return true;
+  }
+  if (mod) return false;
+  if (k === 'c' && (view.draw || sketch.shapes.length)) { drawAction('clear'); return true; }
+  if (!view.draw) return false;
+  if (k === 'escape') { leaveDraw(); renderNow(); return true; }
+  const n = Number(e.key);
+  if (n >= 1 && n <= COLORS.length) { setDrawPref('drawColor', COLORS[n - 1][0]); return true; }
+  return false;
+}
+// Zeiger: Maus, Finger und Stift. Hat das Tablet einmal einen Stift gesehen, malt der Finger nicht mehr
+// (aufgelegte Hand); die Leisten lassen sich weiter mit dem Finger bedienen.
+const toPoint = ev => { const r = drawLayer.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
+drawLayer.addEventListener('pointerdown', e => {
+  if (!view.draw || drawPointer !== null || e.button > 0) return;
+  if (e.pointerType === 'pen') penSeen = true;
+  else if (e.pointerType === 'touch' && penSeen) return;
+  e.preventDefault();
+  drawPointer = e.pointerId;
+  try { drawLayer.setPointerCapture(e.pointerId); } catch (err) { /* ohne Erfassung geht es auch */ }
+  draft = startShape({ tool: pres.drawTool, style: pres.drawStyle, color: pres.drawColor }, toPoint(e));
+  refreshDrawing();
+});
+drawLayer.addEventListener('pointermove', e => {
+  if (e.pointerId !== drawPointer || !draft) return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const ev of evs.length ? evs : [e]) draft = extendShape(draft, toPoint(ev));
+  refreshDrawing();
+});
+const endStroke = keep => e => {
+  if (e.pointerId !== drawPointer) return;
+  if (keep && draft) sketch.add(finishShape(draft));
+  draft = null; drawPointer = null;
+  refreshDrawing();
+};
+drawLayer.addEventListener('pointerup', endStroke(true));
+drawLayer.addEventListener('pointercancel', endStroke(false));
 
 // ===== Bedienung =====
 async function shareScene(s) {
@@ -775,11 +924,13 @@ function setRate(r) {
 document.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => setRate(Number(b.dataset.rate))));
 $('#nextBtn').addEventListener('click', () => step(1));
 document.addEventListener('keydown', e => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (view.present && drawKey(e)) { e.preventDefault(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (view.present) {
     // Präsenter-Fernbedienungen senden Bild ab/auf, Pfeiltasten und B bzw. Punkt
-    const map = { arrowright: 'next', pagedown: 'next', n: 'next', arrowleft: 'prev', pageup: 'prev', p: 'prev', r: 'again', b: 'black', '.': 'black', e: 'overlay', k: 'toggle', ' ': 'toggle', y: 'yt' };
+    const map = { arrowright: 'next', pagedown: 'next', n: 'next', arrowleft: 'prev', pageup: 'prev', p: 'prev', r: 'again', b: 'black', '.': 'black', e: 'overlay', k: 'toggle', ' ': 'toggle', y: 'yt', d: 'draw' };
     if (map[k]) { e.preventDefault(); presentAction(map[k]); return; }
     if (k === 'escape') { exitPresent(); return; }
   } else if (k === 'f') { enterPresent('here'); return; }
