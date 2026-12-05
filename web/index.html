@@ -82,7 +82,7 @@
   <dl class="modes-intro">
     <div><dt>Ansehen</dt><dd>Nur Video und Szenen. Ein Klick spielt die Szene ab, verändern lässt sich nichts. Gut für Spielerinnen und Spieler.</dd></div>
     <div><dt>Sync</dt><dd>Drittelgrenzen und Ereignisse im Video setzen, Kapitel und Sync-Datei erzeugen, den Sync veröffentlichen.</dd></div>
-    <div><dt>Analyse</dt><dd>Eigene Szenen taggen (Torschüsse, Bullys, Ballgewinne …), Statistik, Aufstellungen, Torbeschreibung nach dem Open Floorball Vocabulary und Export für Spiideo, Nacsport oder DaVinci Resolve.</dd></div>
+    <div><dt>Analyse</dt><dd>Eigene Szenen taggen (Torschüsse mit Schussort, Bullys, Ballgewinne …), Statistik mit Shot Map, Aufstellungen, Torbeschreibung nach dem Open Floorball Vocabulary und Export für Spiideo, Nacsport oder DaVinci Resolve.</dd></div>
   </dl>
   <p class="note">Umschalten kannst du oben rechts. Das „?“ daneben erklärt jede Ansicht Schritt für Schritt und zeigt die Stellen auf der Seite.</p>
 
@@ -235,6 +235,24 @@
         <button id="edlBtn" class="btn ghost">Schnittliste (EDL) herunterladen</button>
       </div>
       <p class="note">XML für Nacsport, Spiideo Perform und Hudl Sportscode. Die EDL erzeugt in DaVinci Resolve eine fertige Timeline aus allen gewählten Szenen (Import über „Datei → Importieren → Timeline“, danach das heruntergeladene Video verknüpfen).</p>
+      <div class="shot-export">
+        <h3 class="pm-title">Schüsse mit Position</h3>
+        <p class="note">Alle Torschüsse mit Position, Distanz, Winkel, Spielstärke und Ergebnis, eine Zeile pro Schuss. CSV mit Komma und Dezimalpunkt (für Python, R oder pandas), JSON mit Schema und Feldbeschreibung.</p>
+        <div class="settings">
+          <label>Spieler im Export
+            <select id="shotPrivacyInput">
+              <option value="names">Name und Rückennummer</option>
+              <option value="pseudonym">Pseudonym statt Name</option>
+              <option value="none">ohne Spieler</option>
+            </select>
+          </label>
+        </div>
+        <p id="shotPrivacyNote" class="note"></p>
+        <div class="export-actions">
+          <button id="shotCsvBtn" class="btn ghost">Schüsse als CSV herunterladen</button>
+          <button id="shotJsonBtn" class="btn ghost">Schüsse als JSON herunterladen</button>
+        </div>
+      </div>
     </section>
   </aside>
 </main>

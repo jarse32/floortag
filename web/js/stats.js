@@ -9,7 +9,7 @@ import { state } from './state.js';
 import { events, personLabel, teamShort } from './game.js';
 import { timeOf, periodAtVideo } from './sync.js';
 import { goalieAt, faceoffAdvantage, isShootout } from './tags.js';
-import { penaltyWindowsByTeam, emptyNetWindows, absTime, playedPeriods } from './phases.js';
+import { penaltyWindowsByTeam, emptyNetWindows, absTime, playedPeriods, offset } from './phases.js';
 import { lineupOf, hasLineup } from './lineups.js';
 
 const TEAMS = ['home', 'guest'];
@@ -58,6 +58,22 @@ function situationOf(e, pens, empty) {
     // emptyNet: Tor ins leere Tor des Gegners; extraAttacker: erzielendes Team ohne Torhüter (6. Feldspieler)
     powerPlay: pt < po, shortHanded: pt > po, emptyNet: en(opp), extraAttacker: en(team),
     penaltyGoal: /penalty/i.test(e.goal_type || ''), ownGoal: /own|eigen/i.test(e.goal_type || ''),
+    strength: [base - pt + (en(team) ? 1 : 0), base - po + (en(opp) ? 1 : 0)]
+  };
+}
+// Spielstärke für eine Szene an Videostelle v aus Sicht von team (z. B. ein Torschuss), wie bei Toren:
+// Strafen in Spielzeit, „Torhüter raus“ in Videozeit. null, wenn die Stelle in keinem markierten Abschnitt liegt.
+export function situationAtVideo(team, v, pens = penaltyWindowsByTeam(), empty = emptyNetWindows()) {
+  const where = periodAtVideo(v);
+  if (!where || where.p > 4 || (team !== 'home' && team !== 'guest')) return null;
+  const opp = other(team), t = offset(where.p) + where.g;
+  const active = list => list.filter(w => w.start <= t && w.end > t).length;
+  const pt = active(pens[team]), po = active(pens[opp]);
+  const en = side => empty[side].some(w => w.v <= v && w.vEnd >= v);
+  const base = state.kleinfeld ? 3 : 5;
+  return {
+    p: where.p, g: where.g,
+    powerPlay: pt < po, shortHanded: pt > po, emptyNet: en(opp), extraAttacker: en(team),
     strength: [base - pt + (en(team) ? 1 : 0), base - po + (en(opp) ? 1 : 0)]
   };
 }
@@ -153,6 +169,7 @@ export function computeStats(scope = 'all') {
         if (tag.outcome === 'on') { r.shotsOn++; res[other(team)].saves++; goalie(other(team), goalieAt(other(team), tag.v)).saves++; }
         else if (tag.outcome === 'off') r.shotsOff++;
         else if (tag.outcome === 'blocked') r.shotsBlocked++;
+        // 'goal': nur für die Schussposition, Tore zählen aus dem Saisonmanager
         break;
       case 'faceoff': {
         const adv = faceoffAdvantage(tag);

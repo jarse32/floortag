@@ -13,7 +13,7 @@ Gemeinsamer Katalog, damit Analysen über Teams, Vereine und Spiele hinweg vergl
 
 | Schlüssel | Code | Team = | Ergebnis / Ort | Art | Gegenperspektive |
 |---|---|---|---|---|---|
-| `shot` | Torschuss | schießendes Team | aufs Tor · daneben · geblockt | Moment | aufs Tor → Save, geblockt → Block |
+| `shot` | Torschuss | schießendes Team | aufs Tor · daneben · geblockt · Tor; optional Schussort (siehe Schuss-Modul) | Moment | aufs Tor → Save, geblockt → Block |
 | `penalty_shot` | Penalty | schießendes Team | verwandelt · nicht verwandelt | Moment | nicht verwandelt → Penalty gehalten |
 | `faceoff` | Bully | Gewinner (aus dem Ergebnis) | Heim gewinnt · Gast gewinnt · unentschieden; Ort: Mittellinie · Hälfte Heim · Hälfte Gast | Moment | Bully verloren |
 | `free_hit` | Freischlag | ausführendes Team (mit Ball), ohne Spieler | Ecke (Angriffsecke) · außen (seitlich in der Angriffshälfte) · Mitte (Mittelzone) · eigene Hälfte | Moment | Freischlagabwehr (gegen den Ball) |
@@ -34,12 +34,12 @@ FloorTag nutzt die Begriffe des [Open Floorball Vocabulary](https://github.com/j
 | `penalty_shot` | `fb:setpiece.penalty_shot`, im Penaltyschießen `fb:setpiece.shootout` |
 | `counter` | `fb:origin.transition` |
 | `empty_net` | `fb:tag.own_net_empty`; die Spielstärke (z. B. `fb:strength.pp.6v5`) ergibt sich aus der Zählung |
-| `shot` | noch keiner: Torschüsse (aufs Tor · daneben · geblockt) werden Kern des geplanten Schuss-Moduls im Vokabular |
+| `shot` | noch keiner: Torschüsse werden Kern des geplanten Schuss-Moduls im Vokabular. Der Schussort lässt sich schon in das Rohfeld `shot_location` umrechnen, die Spielstärke steht als `fb:strength.*` im Schuss-Export (siehe unten) |
 | `turnover`, `special`, `goalie` | keiner |
 
 ### Tor beschreiben
 
-Zusätzlich lässt sich jedes Tor (ohne Penaltyschießen) direkt über die Facetten des Vokabulars beschreiben, in der Ereignisliste im Modus Analyse (`web/js/goaldesc.js`). Das Profil (Basis · Erweitert · Detail) bestimmt, welche Facetten in welcher Tiefe gefragt sind. Spielstärke und Spielkontext leitet FloorTag ab, bei Penaltytoren auch Entstehung, Standard und Vorlage, dazu die Zusatzmerkmale „Ins leere Tor“, „Eigenes Tor leer“ und „Eigentor“. Ein Profil ist für ein Tor erreicht, wenn alle seine Fragen beantwortet sind, bei Tiefe „alle Ebenen“ mit dem genauesten Begriff; die Rohfelder zählen dabei nicht mit, die Abschlussposition (`shot_location`) erfasst FloorTag noch nicht. Für ein Spiel zählt das schwächste Tor. Gespeichert wird die Beschreibung auf der Tag-Ebene (`goal_descriptions` in der Tag-Datei), im Export stehen die Facetten als Labels und alle Begriffe unter „Vokabular“.
+Zusätzlich lässt sich jedes Tor (ohne Penaltyschießen) direkt über die Facetten des Vokabulars beschreiben, in der Ereignisliste im Modus Analyse (`web/js/goaldesc.js`). Das Profil (Basis · Erweitert · Detail) bestimmt, welche Facetten in welcher Tiefe gefragt sind. Spielstärke und Spielkontext leitet FloorTag ab, bei Penaltytoren auch Entstehung, Standard und Vorlage, dazu die Zusatzmerkmale „Ins leere Tor“, „Eigenes Tor leer“ und „Eigentor“. Ein Profil ist für ein Tor erreicht, wenn alle seine Fragen beantwortet sind, bei Tiefe „alle Ebenen“ mit dem genauesten Begriff; die Rohfelder zählen dabei nicht mit. Die Abschlussposition (`shot_location`) kommt aus dem Schuss-Modul, wenn das Tor als Torschuss mit Ergebnis „Tor“ und Schussort getaggt ist, und steht bisher nur im Schuss-Export, nicht in der Torbeschreibung. Für ein Spiel zählt das schwächste Tor. Gespeichert wird die Beschreibung auf der Tag-Ebene (`goal_descriptions` in der Tag-Datei), im Export stehen die Facetten als Labels und alle Begriffe unter „Vokabular“.
 
 Gleichwertige Ausgänge sind bewusst zusammengefasst: verschossen und gehalten beim Penalty, aufs Tor beim Schuss und Save beim Gegner, geblockt beim Schuss und Block beim Gegner.
 
@@ -61,6 +61,41 @@ Tore werden dabei unterschieden: Trifft das Team **ohne** Torhüter (6. Feldspie
 ### Penaltyschießen
 
 Im Modus Penaltyschießen wechselt das Team automatisch ab. Das Team des ersten Versuchs wählt man über „Neue Tags für“. Der Stand wird mitgezählt. Die Tags tragen das Label „Penaltyschießen: ja“. Der Saisonmanager liefert davon meist nur den entscheidenden Treffer.
+
+## Schuss-Modul: Schussort, Distanz und Winkel
+
+Vorstufe für ein eigenes Expected-Goals-Modell (xG). Umsetzung: `web/js/shotgeo.js` (Geometrie, ohne DOM), `web/js/shots.js` (Datensätze und Export), `web/js/shotview.js` (Spielfeld als SVG).
+
+**Erfassen** (Modus Analyse): Unter den Codes liegt ein maßstabsgetreues Spielfeld (40 × 20 m), so gezeigt, wie die Kamera es sieht. Ein Tipp legt einen Torschuss an der aktuellen Videozeit an; das Team ist das, das auf dieser Hälfte angreift. Danach Ergebnis mit Q (aufs Tor), W (daneben), E (geblockt) oder R (Tor), Schütze per Rückennummer im Nachtrag. Ein gewählter Schuss ohne Position (z. B. über „Torschuss · aufs Tor“ angelegt) bekommt mit dem Tipp seine Position. Den Punkt eines gewählten Schusses kann man ziehen. Bei Toren aus dem Saisonmanager legt „Schussort setzen“ in der Torzeile den Schuss mit Ergebnis „Tor“ und dem Torschützen an.
+
+**Seitenwechsel:** Pro Abschnitt gilt eine Angriffsrichtung („Heim greift nach rechts an“). Ohne Angabe wechselt sie jedes Drittel, beginnend mit rechts; „Seiten tauschen“ stellt sie für einen Abschnitt um, die übrigen folgen abwechselnd. Gespeichert beim Sync-Stand dieses Browsers (`shotDir`), nicht veröffentlicht. Beim Tauschen wechseln die Schüsse dieses Abschnitts das Team, die Punkte bleiben (geschossen wird fast immer in der Angriffshälfte). Ändert man das Team eines Schusses von Hand, bleibt der Punkt auf dem Feld.
+
+**Koordinaten** (Meter, auf das Angriffstor normiert): Ursprung = Mitte der Torlinie, `x` = Abstand ins Feld, `y` = seitlicher Versatz, positiv rechts in Angriffsrichtung. Torlinie 3,5 m vor der Bande, Pfosten bei (0, −0,8) und (0, +0,8). Gespeichert am Tag als `loc: { x, y }`, auf 0,1 m gerundet. Umrechnung ins Rohfeld `shot_location` des Vokabulars: x = 36,5 − x, y = 10 + y.
+
+**Berechnet:** Distanz = Abstand zur Mitte der Torlinie. Winkel = Öffnungswinkel zwischen Schütze→Pfosten 1 und Schütze→Pfosten 2, auf oder hinter der Torlinie (x ≤ 0) 0. Spielstärke wie bei Toren aus Strafen und „Torhüter raus“, Abschnitt und Spielzeit aus dem Sync. Ein Schuss mit Ergebnis „Tor“ gehört zum nächsten Saisonmanager-Tor desselben Teams innerhalb von 20 s; gezählt werden Tore in der Statistik weiter nur aus dem Saisonmanager.
+
+**Anzeige** (Reiter „Statistik“): Shot Map (Heim greift rechts an, Gast links; Tor gefüllt mit Rand, aufs Tor gefüllt, daneben hohl, geblockt als Kreuz) und Trefferquote nach Distanz (0–4, 4–7, 7–10, 10–14, ab 14 m) und Winkel (0–5, 5–10, 10–20, 20–40, ab 40°), dazu wie viele Tore eine Schussposition haben.
+
+**Export** („Videoanalyse und Schnitt“ → „Schüsse mit Position“): CSV (Komma, Dezimalpunkt, UTF-8) und JSON (`format: floortag-shots`, `schema_version: 1`, Koordinatensystem, Feldbeschreibung Deutsch und Englisch). Eine Zeile pro Schuss:
+
+| Feld | Bedeutung |
+|---|---|
+| `game_id`, `video_id`, `shot_id` | Spiel, Video, Tag |
+| `team`, `team_name`, `opponent_name` | home/guest und Kurznamen |
+| `period`, `period_label`, `game_time_s`, `game_time`, `video_time_s` | abgeleitet aus dem Sync |
+| `shooter_id`, `shooter_number`, `shooter_name` | je nach Datenschutz-Variante |
+| `result`, `is_goal`, `on_target` | goal/on/off/blocked, 1/0 |
+| `x_m`, `y_m`, `distance_m`, `angle_deg`, `distance_x_angle` | Position und berechnete Werte |
+| `shot_location_x`, `shot_location_y` | Rohfeld des Vokabulars |
+| `strength`, `strength_own`, `strength_opp`, `strength_vocab` | z. B. 5v4, `fb:strength.pp.5v4` |
+| `situation`, `extra_attacker`, `opponent_net_empty` | even, pp, sh (nach Strafen), ea (eigener Torhüter raus, z. B. 6v5), en (Gegner ohne Torhüter) |
+| `goal_event_id`, `score_after`, `game_time_goal` | zugeordnetes Saisonmanager-Tor |
+
+Schema-Regel: Neue Felder kommen ohne neue Schema-Version dazu, Leser ignorieren Unbekanntes; die Version steigt nur, wenn sich Name oder Bedeutung eines Felds ändert. Spätere Merkmale stehen am Tag unter `attrs` (Zusammenführen, Teilen-Link, Tag-Datei und Sicherung reichen sie schon durch), im Export unter `features` bzw. als Spalten `feature_<Name>`. Vorgesehene Namen: `finish` (Abschlusssituation, Begriffe `fb:finish.*`, z. B. Direktabnahme `fb:finish.one_timer`, Nachschuss `fb:finish.rebound`), `origin` (Entstehung, `fb:origin.transition` Konter, `fb:origin.organised.set_offense` Positionsangriff), `technique` (Schusstechnik, `fb:shot.*`), `hand` (Vorhand/Rückhand) und `blockers` (Anzahl Blocker in der Schusslinie).
+
+**Datenschutz:** Schüsse sind Spielern zuordenbar. Der Export bietet drei Varianten: Name und Rückennummer (Jugendspieler immer nur mit Nummer), Pseudonym (HMAC-SHA-256 der `player_id` mit einem zufälligen Schlüssel, der nur im Browser liegt, `floortag:pseudo-key`; über Spiele hinweg gleich, ohne Nummer und Name) oder ohne Spieler. Pseudonym ist nicht anonym: Über Spiel und Zeit lassen sich Torschützen im Saisonmanager nachschlagen.
+
+**Vorschläge für das Vokabular** (gibt es dort noch nicht, FloorTag erfindet keine IDs): Facette Schussergebnis (`fb:shot_result.goal`, `.saved`, `.missed`, `.blocked`), Facette Schusshand (`fb:hand.forehand`, `fb:hand.backhand`), Rohfelder `shot_distance_m`, `shot_angle_deg` und `blockers` (Ganzzahl), dazu eine Festlegung, wie sich die Abschlusszone (`fb:zone.*`) aus `shot_location` berechnet.
 
 ## Aus dem Saisonmanager (nicht taggen)
 
@@ -84,4 +119,5 @@ Team, Abschnitt, Spielzeit, Ergebnis, Ort, Spieler / Gegenspieler (bzw. „Spiel
 
 ## Offen
 
+- Schüsse über alle eigenen Spiele auf einmal exportieren (bisher pro Spiel; in Python lassen sich die Dateien zusammenfügen).
 - Eigene Codes mit Farbe und Tastenkürzel, später als Katalog pro Verein.

@@ -13,8 +13,10 @@ export const TAG_STANDARD_VERSION = 1;
 
 // {home}/{guest} in Texten werden durch die Kurznamen der Teams ersetzt
 export const CATALOG = [
+  // Torschuss mit optionaler Position loc { x, y } (Schuss-Modul, siehe shots.js und shotgeo.js).
+  // „Tor“ kam mit dem Schuss-Modul dazu, damit Tore eine Position bekommen; gezählt werden Tore weiter aus dem Saisonmanager.
   { key: 'shot', label: 'Torschuss', players: 'team',
-    outcomes: [['on', 'aufs Tor'], ['off', 'daneben'], ['blocked', 'geblockt']],
+    outcomes: [['on', 'aufs Tor'], ['off', 'daneben'], ['blocked', 'geblockt'], ['goal', 'Tor']],
     derived: { on: 'Save', blocked: 'Block' } },
   { key: 'penalty_shot', label: 'Penalty', players: 'team',
     outcomes: [['goal', 'verwandelt'], ['miss', 'nicht verwandelt']],
@@ -91,7 +93,7 @@ function syncTeam(tag) {
   if (codeOf(tag.code).teamFromOutcome) tag.team = tag.outcome === 'home' || tag.outcome === 'guest' ? tag.outcome : null;
 }
 
-export function addTag({ code, v, team = null, outcome = null, place = null, shootout = false }) {
+export function addTag({ code, v, team = null, outcome = null, place = null, shootout = false, loc = null }) {
   const def = codeOf(code);
   if (!def) throw new Error(`Unbekannter Code: ${code}`);
   const tag = {
@@ -101,6 +103,7 @@ export function addTag({ code, v, team = null, outcome = null, place = null, sho
   };
   if (def.phase) tag.end = null;
   if (shootout) tag.shootout = true;
+  if (loc) tag.loc = loc;
   syncTeam(tag);
   state.tags.push(tag);
   sortTags();

@@ -5,7 +5,7 @@
 //
 // Regeln:
 // - Tags: gleiche ID oder gleicher Code, gleiches Team und höchstens 1 s auseinander gelten als derselbe Tag.
-//   Dann bleibt der eigene, leere Angaben (Spieler, Ort, Ergebnis, Kommentar, Ende) werden aus dem anderen ergänzt.
+//   Dann bleibt der eigene, leere Angaben (Spieler, Ort, Ergebnis, Kommentar, Ende, Schussposition, Schussmerkmale) werden aus dem anderen ergänzt.
 //   Zusammenführen ist so wiederholbar, ohne dass Tags doppelt entstehen (Teilen-Links tragen keine Tag-IDs).
 // - „Schüsse vollständig“: gesetzt, wenn er in einem der beiden Stände gesetzt ist.
 // - Aufstellungen und Torbeschreibungen: Fehlendes wird übernommen; sagen beide etwas anderes, bleibt der eigene
@@ -24,7 +24,8 @@ const FIELDS = [
   [t => t.comment, (t, v) => { t.comment = v; }],
   [t => t.end, (t, v) => { t.end = v; }],
   [t => t.players && t.players.home, (t, v) => { t.players = { ...t.players, home: v }; }],
-  [t => t.players && t.players.guest, (t, v) => { t.players = { ...t.players, guest: v }; }]
+  [t => t.players && t.players.guest, (t, v) => { t.players = { ...t.players, guest: v }; }],
+  [t => t.loc, (t, v) => { t.loc = v; }] // Schussposition
 ];
 
 // Ergänzt leere Angaben von own aus other; gibt an, ob etwas ergänzt wurde und ob sich etwas widerspricht
@@ -36,6 +37,12 @@ function fillTag(own, other) {
     if (empty(a)) { set(own, clone(b)); filled = true; } else if (!same(a, b)) conflict = true;
   }
   if (other.shootout && !own.shootout) { own.shootout = true; filled = true; }
+  // Weitere Schussmerkmale (attrs) je Merkmal ergänzen
+  for (const [k, v] of Object.entries(other.attrs || {})) {
+    if (empty(v)) continue;
+    const cur = own.attrs && own.attrs[k];
+    if (empty(cur)) { own.attrs = { ...(own.attrs || {}), [k]: clone(v) }; filled = true; } else if (!same(cur, v)) conflict = true;
+  }
   return { filled, conflict };
 }
 

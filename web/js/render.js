@@ -15,6 +15,10 @@ import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrowe
 import { getToken, describeChange } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
+import { homeAttacksRight, attacksRight, dirPeriodAt, shotRecords, shotBuckets, goalCoverage, situationText, isShot, positionableGoals, shotForGoal } from './shots.js';
+import { shotToField, shotMetrics, DISTANCE_BINS, ANGLE_BINS, binLabel } from './shotgeo.js';
+import { rinkSvg, shotMark, shotLegend } from './shotview.js';
+import { situationAtVideo } from './stats.js';
 
 export const $ = s => document.querySelector(s);
 
@@ -166,7 +170,7 @@ function renderEvents() {
         <span class="hint">Der Regler bleibt zwischen den benachbarten gesetzten Punkten.</span>` : '<span class="hint">Setze zuerst den Anpfiff des Abschnitts, dann wird die Position geschätzt.</span>'}
         ${ppHtml(e)}
         ${fixHtml(e)}
-        ${ui.mode === 'analysis' && e.event_type === 'goal' && Math.floor(e.period) <= 4 ? lineupHtml(e) + goalDescHtml(e, situations) : ''}
+        ${ui.mode === 'analysis' && e.event_type === 'goal' && Math.floor(e.period) <= 4 ? shotGoalHtml(e, t) + lineupHtml(e) + goalDescHtml(e, situations) : ''}
       </div>`;
     }
     else if (sel && t != null) tools = `<div class="ev-tools"><div class="row">${linkBtn(e.event_id)}</div></div>`;
@@ -276,6 +280,8 @@ export function updateClock() {
   const ph = document.getElementById('playhead');
   if (ph && dur) ph.style.left = `${Math.min(100, t / dur * 100)}%`;
   else if (dur && $('#strip').hidden) renderStrip();
+  // Schussfeld: neuer Abschnitt im Video → Seiten neu zeichnen (nur ohne gewählten Schuss, der hat seinen Abschnitt)
+  if (ui.mode === 'analysis' && ui.padPeriod != null && !(ui.tagId && isShot(findTag(ui.tagId))) && dirPeriodAt(t) !== ui.padPeriod) renderTagBar();
   // Wer an der aktuellen Stelle im Tor steht
   const gi = document.getElementById('goalieInfo');
   if (gi) {
@@ -332,7 +338,41 @@ function renderTagBar() {
       <span id="goalieInfo" class="goalie-info"></span>
     </div>
     <div class="codes">${groups}</div>
+    ${shotPad(names)}
     ${tagEditor(names)}`;
+}
+
+// ===== Schuss-Modul: Feld in der Tag-Leiste =====
+// Zeigt das Spielfeld so, wie die Kamera es im Abschnitt zeigt. Ein Tipp legt einen Torschuss an
+// (Team = wer auf dieser Hälfte angreift) bzw. setzt die Position des gewählten Schusses ohne Position.
+const fmtNum = (v, d = 1) => v.toFixed(d).replace('.', ',');
+const RESULT_TEXT = { goal: 'Tor', on: 'aufs Tor', off: 'daneben', blocked: 'geblockt' };
+function shotPad(names) {
+  const sel = ui.tagId && findTag(ui.tagId);
+  const p = sel && isShot(sel) ? dirPeriodAt(sel.v) : dirPeriodAt(yt.isReady() ? yt.now() : 0);
+  ui.padPeriod = p;
+  const right = homeAttacksRight(p);
+  const marks = state.tags.filter(t => isShot(t) && t.loc && t.team && dirPeriodAt(t.v) === p).map(t => {
+    const f = shotToField(t.loc, attacksRight(t.team, p));
+    const isSel = sel && t.id === sel.id;
+    return { isSel, html: shotMark(f.fx, f.fy, t.outcome, { sel: isSel, id: t.id, title: `${fmt(t.v)} · ${names[t.team]} · ${RESULT_TEXT[t.outcome] || 'ohne Ergebnis'}` }) };
+  });
+  // Gewählter Schuss zuletzt, damit er oben liegt
+  const inner = marks.filter(m => !m.isSel).map(m => m.html).join('') + marks.filter(m => m.isSel).map(m => m.html).join('');
+  // Beschriftung am Tor: welches Team auf dieses Tor angreift
+  const labels = { left: `← ${right ? names.guest : names.home}`, right: `${right ? names.home : names.guest} →` };
+  const hint = sel && isShot(sel)
+    ? (sel.loc ? 'Punkt ziehen verschiebt ihn. Ein Tipp daneben legt einen neuen Schuss an.' : 'Tippe auf den Schussort dieses Schusses.')
+    : 'Tippe auf den Schussort: legt einen Torschuss an der aktuellen Videozeit an.';
+  return `
+    <div class="shotpad">
+      <div class="sp-field" id="shotField">${rinkSvg({ inner, labels, cls: 'sp-rink', title: `Spielfeld ${periodTitle(p)}: Schussort antippen` })}</div>
+      <div class="sp-side">
+        <p class="sp-title"><strong>Schussort</strong> · ${esc(periodTitle(p))}</p>
+        <p class="note">${esc(hint)} Ergebnis danach mit <kbd>Q</kbd> aufs Tor, <kbd>W</kbd> daneben, <kbd>E</kbd> geblockt, <kbd>R</kbd> Tor.</p>
+        <p class="note">${esc(names.home)} greift hier nach ${right ? 'rechts' : 'links'} an. <button class="linkbtn" data-shotdir="${p}">Seiten tauschen</button></p>
+      </div>
+    </div>`;
 }
 
 // Nachtragsleiste: Team, Ergebnis, Ort, Spieler und Kommentar zum gewählten Tag
@@ -360,6 +400,14 @@ function tagEditor(names) {
     const roster = gks.length ? [...gks, ...all.filter(p => !p.goalkeeper)] : all;
     const chips = roster.map(p => `<button class="chip${gks.length && !p.goalkeeper ? ' minor' : ''}" data-edit-player="${side}:${p.trikot_number}" aria-pressed="${tag.players[side] === p.trikot_number}" title="${esc(personLabel(side, p.trikot_number))}">${p.trikot_number}</button>`).join('');
     rows.push([def.players === 'both' ? `Spieler ${names[side]}` : def.goalieOnly ? 'Torhüter' : 'Spieler', chips || '<span class="te-info">Kein Kader im Saisonmanager</span>']);
+  }
+  if (isShot(tag)) {
+    const m = tag.loc ? shotMetrics(tag.loc) : null, sit = tag.team ? situationAtVideo(tag.team, tag.v) : null;
+    const parts = m ? [`${fmtNum(m.distance)} m`, `${fmtNum(m.angle)}°`] : [];
+    if (sit) parts.push(situationText(sit));
+    rows.push(['Position', m
+      ? `<span class="te-info">${esc(parts.join(' · '))}</span> <button data-tagact="clearloc">Position löschen</button>`
+      : `<span class="te-info">Noch keine – auf das Feld tippen${sit ? ` · ${esc(situationText(sit))}` : ''}</span>`]);
   }
   if (def.comment) rows.push(['Kommentar', `<input type="text" data-edit-comment value="${esc(tag.comment)}" placeholder="optional" maxlength="300">`]);
   // Beendete Phase: neu starten, z. B. wenn der Torhüter am Spielende mehrmals raus- und reingeht
@@ -427,6 +475,7 @@ function renderStats() {
     ${stats.unassigned ? `<p class="note warn">${stats.unassigned} Tag(s) liegen in keinem markierten Drittel und zählen nur in „Gesamt“.</p>` : ''}
     <table class="stats"><thead><tr><th></th><th>${esc(names.home)}</th><th>${esc(names.guest)}</th></tr></thead><tbody>${body}</tbody></table>
     ${plusMinusHtml(scope, names)}
+    ${shotMapHtml(scope, names)}
     <div class="export-actions"><button id="copyStatsBtn" class="btn ghost">Als Tabelle kopieren</button></div>
     <p class="note">Tore, Strafen und Überzahl stammen aus dem Saisonmanager, alles Übrige aus deinen Tags. Die Fangquote erscheint erst, wenn die Schüsse des Gegners vollständig erfasst sind.</p>`;
 }
@@ -510,6 +559,15 @@ function navHtml(id, profile) {
 }
 
 // Aufstellung bei einem Tor: Feldspieler beider Teams zum Antippen, Schütze und Vorlage fest
+// Schussort eines Tors: verknüpfter Torschuss (Ergebnis „Tor“) oder Knopf, der ihn anlegt
+function shotGoalHtml(e, t) {
+  if (t == null || !positionableGoals().some(g => g.event_id === e.event_id)) return '';
+  const shot = shotForGoal(e), m = shot && shot.loc ? shotMetrics(shot.loc) : null;
+  const text = m ? `Schussort: ${fmtNum(m.distance)} m, ${fmtNum(m.angle)}°` : shot ? 'Schussort: noch nicht gesetzt' : 'Schussort: noch kein Torschuss getaggt';
+  return `<div class="row shot-goal"><span class="hint">${esc(text)}</span>
+    <button class="btn small ghost" data-act="shotgoal" data-id="${e.event_id}">${shot ? 'Schuss in der Tag-Leiste zeigen' : 'Schussort setzen'}</button></div>`;
+}
+
 function lineupHtml(e) {
   const names = teamNames(), lineup = lineupOf(e), forced = forcedPlayers(e), base = state.kleinfeld ? 3 : 5;
   const rows = ['home', 'guest'].map(side => {
@@ -523,6 +581,33 @@ function lineupHtml(e) {
   const tooMany = ['home', 'guest'].some(side => lineup[side].length > base + 1);
   return `<div class="lineup"><span class="hint">Auf dem Feld (für Plus/Minus). Schütze und Vorlage sind fest markiert.</span>${rows}
     ${tooMany ? `<span class="hint warn">Mehr als ${base + 1} Feldspieler ausgewählt.</span>` : ''}</div>`;
+}
+
+// ===== Schuss-Modul: Shot Map und Trefferquote =====
+// Alle Schüsse auf ein Feld normiert: Heim greift rechts an, Gast links (unabhängig von der Kamera)
+function shotMapHtml(scope, names) {
+  const all = shotRecords().filter(r => r.team && (scope === 'all' || r.period === scope));
+  const placed = all.filter(r => r.x_m != null);
+  const cov = goalCoverage(scope);
+  if (!all.length && !cov.home[1] && !cov.guest[1]) return '';
+  const inner = placed.map(r => {
+    const f = shotToField({ x: r.x_m, y: r.y_m }, r.team === 'home');
+    return shotMark(f.fx, f.fy, r.result, { r: 0.4, title: `${r.team_name} · ${r.game_time ? `${r.period_label} ${r.game_time}` : fmt(r.video_time_s)} · ${RESULT_TEXT[r.result] || 'ohne Ergebnis'} · ${fmtNum(r.distance_m)} m, ${fmtNum(r.angle_deg)}°` });
+  }).join('');
+  const b = shotBuckets(placed);
+  const q = x => (x.shots ? `${x.goals} von ${x.shots} (${Math.round(x.goals / x.shots * 100)} %)` : '–');
+  const table = (title, bins, unit, rows) => `
+    <table class="stats shotq"><thead><tr><th>${esc(title)}</th><th>${esc(names.home)}</th><th>${esc(names.guest)}</th><th>Gesamt</th></tr></thead>
+    <tbody>${bins.map((bin, i) => `<tr><th scope="row">${esc(binLabel(bin, unit))}</th><td>${q(rows[i].home)}</td><td>${q(rows[i].guest)}</td><td>${q(rows[i].all)}</td></tr>`).join('')}</tbody></table>`;
+  const missing = all.length - placed.length;
+  const covText = ['home', 'guest'].map(t => `${esc(names[t])} ${cov[t][0]} von ${cov[t][1]}`).join(' · ');
+  return `
+    <h3 class="pm-title">Schüsse mit Position</h3>
+    ${rinkSvg({ inner, labels: { left: `← ${names.guest}`, right: `${names.home} →` }, cls: 'shotmap', title: 'Shot Map: Schüsse beider Teams' })}
+    ${shotLegend()}
+    <p class="note">${placed.length} von ${all.length} getaggten Schüssen mit Position${missing ? ` (${missing} ohne)` : ''}. Tore mit Schussposition: ${covText}. Tore kommen nur in die Karte, wenn sie als Torschuss mit Ergebnis „Tor“ getaggt sind.</p>
+    ${placed.length ? table('Distanz', DISTANCE_BINS, 'm', b.distance) + table('Winkel', ANGLE_BINS, '°', b.angle) : ''}
+    ${placed.length ? '<p class="note">Trefferquote = Tore je Schuss mit Position (Tor, aufs Tor, daneben, geblockt). Distanz bis zur Mitte der Torlinie, Winkel zwischen den Pfosten.</p>' : ''}`;
 }
 
 function plusMinusHtml(scope, names) {

@@ -11,6 +11,9 @@ import * as yt from './player.js';
 import { hasConsent, giveConsent, revokeConsent, isRemembered } from './consent.js';
 import { $, renderAll, renderMatchline, renderStrip, updateClock, showPlayerMessage } from './render.js';
 import { statsAsTsv } from './stats.js';
+import { teamForHalf, attacksRight, dirPeriodAt, flipDirection, retargetShot, isShot, exportShots, toShotCsv, toShotJson, shotForGoal } from './shots.js';
+import { fieldToShot, shotToField, clampField, FIELD } from './shotgeo.js';
+import { VOCAB_VERSION } from './vocab.js';
 import { SHARE_PREFIX, decodeShare, applySharePayload, shareUrl } from './share.js';
 import { GUIDES, introSeen, markIntroSeen } from './help.js';
 import { leagueLengths, shouldApplyLeague, applyLeagueLengths, fetchLeagueInfo } from './leagueinfo.js';
@@ -513,6 +516,15 @@ function handleEventAction(e) {
     case 'select':
       selectEvent(ev, ui.selectedId === ev.event_id);
       break;
+    case 'shotgoal': {
+      // Torschuss mit Ergebnis „Tor“ am Tor anlegen (Schütze aus dem Saisonmanager) bzw. den vorhandenen wählen
+      const shot = shotForGoal(ev);
+      ui.tagId = shot ? shot.id : addTag({ code: 'shot', v: t, team: ev.event_team, outcome: 'goal' }).id;
+      if (!shot && ev.number != null) setPlayer(ui.tagId, ev.event_team, Number(ev.number));
+      commitTags();
+      $('#tagbar').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      break;
+    }
     case 'placeback': {
       // Ereignis an die Stelle vor dem Sprung setzen und dorthin zurück
       const back = ui.jumpFrom;
@@ -646,8 +658,10 @@ $('#tagbar').addEventListener('click', e => {
   const d = b.dataset, tag = ui.tagId && findTag(ui.tagId);
   if (d.tagteam) { ui.tagTeam = d.tagteam; renderAll(); return; }
   if (d.tag) { createTag(d.tag, d.outcome || null, d.place || null); return; }
+  if (d.shotdir) { flipSides(Number(d.shotdir)); return; }
   if (!tag) return;
   if ('editTeam' in d) {
+    retargetShot(tag, d.editTeam || null); // Schuss: Punkt bleibt auf dem Feld, gilt jetzt für das andere Tor
     updateTag(tag.id, { team: d.editTeam || null });
     // Team eines Versuchs korrigiert: die Teamwahl zieht für den nächsten Versuch mit
     if (isShootout(tag)) ui.tagTeam = nextShootoutTeam(ui.tagTeam, yt.now());
@@ -658,6 +672,7 @@ $('#tagbar').addEventListener('click', e => {
   else if (d.tagact === 'nudge') updateTag(tag.id, { v: tag.v + Number(d.d) });
   else if (d.tagact === 'seek') { yt.seek(tag.v - 3); return; }
   else if (d.tagact === 'endnow') updateTag(tag.id, { end: yt.now() });
+  else if (d.tagact === 'clearloc') delete tag.loc;
   else if (d.tagact === 'restart') {
     // Neue Phase für dasselbe Team ab der aktuellen Stelle; läuft schon eine, diese auswählen
     const open = openPhase(tag.code, tag.team);
@@ -668,6 +683,69 @@ $('#tagbar').addEventListener('click', e => {
   else return;
   commitTags();
 });
+// ===== Schuss-Modul: Schussort auf dem Feld =====
+// Ein Tipp legt einen Torschuss an (Team = wer auf dieser Hälfte angreift) oder setzt die Position des gewählten
+// Schusses, solange er keine hat. Den Punkt des gewählten Schusses kann man ziehen.
+function fieldPoint(e) {
+  const svg = $('#shotField svg');
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return clampField(p.x, p.y);
+}
+let shotDrag = null;
+$('#tagbar').addEventListener('pointerdown', e => {
+  if (!e.target.closest('#shotField') || ui.mode !== 'analysis') return;
+  e.preventDefault();
+  const sel = ui.tagId && findTag(ui.tagId);
+  const hit = e.target.closest('[data-shot]');
+  // Punkt des gewählten Schusses ziehen; Tipp auf einen anderen Punkt wählt diesen Schuss
+  if (hit && sel && hit.dataset.shot === sel.id && sel.loc) {
+    shotDrag = { id: sel.id, p: dirPeriodAt(sel.v), moved: false };
+    e.target.closest('#shotField').setPointerCapture(e.pointerId);
+    return;
+  }
+  if (hit) { ui.tagId = hit.dataset.shot; const t = findTag(ui.tagId); if (t) yt.seek(t.v - 3); renderAll(); return; }
+  shotTap(fieldPoint(e));
+});
+$('#tagbar').addEventListener('pointermove', e => {
+  if (!shotDrag) return;
+  const tag = findTag(shotDrag.id); if (!tag) return;
+  const f = fieldPoint(e);
+  tag.loc = fieldToShot(f.fx, f.fy, attacksRight(tag.team, shotDrag.p));
+  shotDrag.moved = true;
+  // Nur den Punkt verschieben, gespeichert wird beim Loslassen
+  const g = document.querySelector(`#shotField [data-shot="${tag.id}"]`);
+  if (g) { const at = shotToField(tag.loc, attacksRight(tag.team, shotDrag.p)); g.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', at.fx); c.setAttribute('cy', at.fy); }); }
+});
+const endDrag = () => { if (!shotDrag) return; const moved = shotDrag.moved; shotDrag = null; if (moved) commitTags(); };
+$('#tagbar').addEventListener('pointerup', endDrag);
+$('#tagbar').addEventListener('pointercancel', endDrag);
+
+function shotTap({ fx, fy }) {
+  const sel = ui.tagId && findTag(ui.tagId);
+  const rightHalf = fx > FIELD.length / 2;
+  if (sel && isShot(sel) && !sel.loc) {
+    const p = dirPeriodAt(sel.v), team = teamForHalf(rightHalf, p);
+    if (team !== sel.team) updateTag(sel.id, { team, players: { home: sel.players.guest, guest: sel.players.home } });
+    sel.loc = fieldToShot(fx, fy, attacksRight(team, p));
+  } else {
+    const v = yt.now(), p = dirPeriodAt(v), team = teamForHalf(rightHalf, p);
+    ui.tagId = addTag({ code: 'shot', v, team, loc: fieldToShot(fx, fy, attacksRight(team, p)) }).id;
+  }
+  commitTags();
+}
+// Seiten eines Abschnitts tauschen; Schüsse mit Position wechseln das Team (mit „Rückgängig“)
+function flipSides(p) {
+  const before = { dir: { ...state.shotDir }, tags: JSON.parse(JSON.stringify(state.tags)) };
+  const changed = flipDirection(p);
+  save(); commitTags();
+  const names = { home: teamShort('home'), guest: teamShort('guest') };
+  const text = `${names.home} greift jetzt nach ${attacksRight('home', p) ? 'rechts' : 'links'} an.` +
+    (changed.length ? ` ${changed.length === 1 ? '1 Schuss wechselt' : `${changed.length} Schüsse wechseln`} das Team, die Punkte bleiben.` : '');
+  showToast(text, ['Rückgängig', () => { state.shotDir = before.dir; state.tags = before.tags; save(); commitTags(); }]);
+}
+
 $('#tagbar').addEventListener('change', e => {
   if (e.target.id === 'shootoutCheck') { ui.shootout = e.target.checked; renderAll(); return; }
   if ('editComment' in e.target.dataset && ui.tagId) { updateTag(ui.tagId, { comment: e.target.value.trim() }); commitTags(); }
@@ -792,6 +870,45 @@ const exportBase = () => `floortag-${state.game.id}-${state.videoId || 'ohne-vid
 $('#xmlBtn').addEventListener('click', () => download(`${exportBase()}-sportscode.xml`, toSportscodeXml(buildClips()), 'application/xml'));
 // BOM, damit Excel die Umlaute richtig liest
 $('#csvBtn').addEventListener('click', () => download(`${exportBase()}.csv`, '\uFEFF' + toCsv(buildClips()), 'text/csv'));
+// Schüsse mit Position (Schuss-Modul): CSV für Python/R, JSON mit Schema
+const PRIVACY_NOTES = {
+  names: 'Mit Namen nur für die interne Analyse weitergeben: Schüsse sind Leistungsdaten einzelner Spieler. Jugendspieler stehen immer nur mit Rückennummer drin.',
+  pseudonym: 'Statt Name und Nummer eine Kennung, die für dieselbe Person über alle Spiele gleich bleibt. Den Schlüssel dazu kennt nur dieser Browser. Pseudonym heißt nicht anonym: Über Spiel und Zeit lassen sich Torschützen im Saisonmanager nachschlagen.',
+  none: 'Ohne jede Angabe zum Schützen. Für ein reines Modell aus Distanz und Winkel reicht das.'
+};
+try { ui.shotPrivacy = localStorage.getItem('floortag:shot-privacy') || 'names'; } catch (e) { /* ignorieren */ }
+function renderShotPrivacy() {
+  if (!PRIVACY_NOTES[ui.shotPrivacy]) ui.shotPrivacy = 'names';
+  $('#shotPrivacyInput').value = ui.shotPrivacy;
+  $('#shotPrivacyNote').textContent = PRIVACY_NOTES[ui.shotPrivacy];
+}
+renderShotPrivacy();
+$('#shotPrivacyInput').addEventListener('change', e => {
+  ui.shotPrivacy = e.target.value;
+  try { localStorage.setItem('floortag:shot-privacy', ui.shotPrivacy); } catch (err) { /* ignorieren */ }
+  renderShotPrivacy();
+});
+// Schlüssel für Pseudonyme: zufällig, bleibt in diesem Browser
+function pseudoSecret() {
+  let k = null;
+  try { k = localStorage.getItem('floortag:pseudo-key'); } catch (e) { /* ignorieren */ }
+  if (!k) {
+    k = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('floortag:pseudo-key', k); } catch (e) { /* ignorieren */ }
+  }
+  return k;
+}
+async function shotExport(kind) {
+  if (!state.tags.some(isShot)) { $('#shotPrivacyNote').textContent = 'Noch keine Torschüsse getaggt.'; return; }
+  const privacy = ui.shotPrivacy, vocab = getVocabulary();
+  const records = await exportShots({ privacy, secret: privacy === 'pseudonym' ? pseudoSecret() : '',
+    conceptExists: id => !vocab || vocab.concepts.some(c => c.id === id) });
+  const suffix = privacy === 'names' ? '' : `-${privacy}`;
+  if (kind === 'csv') download(`${exportBase()}-schuesse${suffix}.csv`, toShotCsv(records), 'text/csv');
+  else download(`${exportBase()}-schuesse${suffix}.json`, JSON.stringify(toShotJson(records, { privacy, vocabulary: VOCAB_VERSION }), null, 2), 'application/json');
+}
+$('#shotCsvBtn').addEventListener('click', () => shotExport('csv'));
+$('#shotJsonBtn').addEventListener('click', () => shotExport('json'));
 $('#edlBtn').addEventListener('click', () => {
   const g = state.game;
   const edl = toEdl(buildClips(), { fps: state.fps, scope: state.edlScope, clipName: `${state.videoId || 'video'}.mp4`,
@@ -835,7 +952,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   // Ansehen: nur Abspielen und Blättern; Sync: keine Tag-Kürzel
   if (ui.mode === 'view' && !['k', ' ', 'j', 'l', 'h', 'ö', ',', '.', '-', '+', 'n'].includes(k)) return;
-  if (ui.mode === 'sync' && (/^[1-9]$/.test(k) || ['q', 'w', 'e', 't', 'v', 'x'].includes(k))) return;
+  if (ui.mode === 'sync' && (/^[1-9]$/.test(k) || ['q', 'w', 'e', 'r', 't', 'v', 'x'].includes(k))) return;
   if (k === 'k' || k === ' ') { e.preventDefault(); yt.togglePlay(); }
   else if (k === 'j') yt.seek(yt.now() - 5);
   else if (k === 'l') yt.seek(yt.now() + 5);
@@ -845,10 +962,10 @@ document.addEventListener('keydown', e => {
   else if (k === '.') yt.seek(yt.now() + 1);
   else if (k === '-') stepRate(-1);
   else if (k === '+') stepRate(1);
-  // Tags: Ziffer = Code, Q/W/E = Ergebnis, T = Team, V/X im Penaltyschießen, Esc schließt den Nachtrag, Entf löscht
+  // Tags: Ziffer = Code, Q/W/E/R = Ergebnis (R nur beim Torschuss: Tor), T = Team, V/X im Penaltyschießen, Esc schließt den Nachtrag, Entf löscht
   else if (/^[1-9]$/.test(k) && CATALOG[Number(k) - 1]) createTag(CATALOG[Number(k) - 1].key);
-  else if (['q', 'w', 'e'].includes(k) && ui.tagId) {
-    const tag = findTag(ui.tagId), outcome = tag && (codeOf(tag.code).outcomes || [])[['q', 'w', 'e'].indexOf(k)];
+  else if (['q', 'w', 'e', 'r'].includes(k) && ui.tagId) {
+    const tag = findTag(ui.tagId), outcome = tag && (codeOf(tag.code).outcomes || [])[['q', 'w', 'e', 'r'].indexOf(k)];
     if (outcome) { updateTag(tag.id, { outcome: outcome[0] }); commitTags(); }
   }
   else if (k === 'g' && ui.mode === 'analysis') nextOpenGoalStep();

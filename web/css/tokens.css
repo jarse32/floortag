@@ -12,6 +12,13 @@
   --period: #E2EAE4;
   --danger: #A33A2A;
   --on-badge: #FFFFFF;
+  /* Schuss-Modul: Spielfeld und Ergebnisse in Shot Map und Tag-Leiste */
+  --rink: #F6FAF7;
+  --rink-line: #B7C7BD;
+  --rink-goal: #5A6B62;
+  --shot-goal: #C2410C;
+  --shot-on: #1F5FA8;
+  --shot-miss: #7D8C84;
   /* Einblendung über dem Video (Präsentieren): in beiden Modi gleich, weil sie auf dem Videobild liegt */
   --ovl-bg: rgba(8, 16, 12, .8);
   --ovl-ink: #F2F6F3;
@@ -37,6 +44,12 @@
     --period: #1F3027;
     --danger: #E07A66;
     --on-badge: #0E1813;
+    --rink: #12201A;
+    --rink-line: #3A5045;
+    --rink-goal: #9AAEA3;
+    --shot-goal: #F59A5B;
+    --shot-on: #7FB2EC;
+    --shot-miss: #8A9C93;
     color-scheme: dark;
   }
 }

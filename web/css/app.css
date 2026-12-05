@@ -688,3 +688,36 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 @media (max-width: 960px) {
   .gl-video.active { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: .3rem; }
 }
+
+/* ===== Schuss-Modul: Spielfeld, Schussort in der Tag-Leiste, Shot Map ===== */
+.rink { display: block; width: 100%; height: auto; }
+.rink .rk-board { fill: var(--rink); stroke: var(--rink-line); stroke-width: .15; }
+.rink .rk-line { fill: none; stroke: var(--rink-line); stroke-width: .08; }
+.rink .rk-goal { fill: var(--rink-goal); stroke: none; }
+.rink .rk-lbl { font: 600 1.05px var(--body); fill: var(--muted); }
+.rink .sm circle, .rink .sm path { stroke-width: .12; }
+.rink .sm-goal circle { fill: var(--shot-goal); stroke: var(--surface); stroke-width: .15; }
+.rink .sm-on circle { fill: var(--shot-on); stroke: none; }
+.rink .sm-off circle { fill: none; stroke: var(--shot-miss); stroke-width: .16; }
+.rink .sm-open circle { fill: none; stroke: var(--muted); stroke-dasharray: .2 .15; }
+.rink .sm-blocked path { stroke: var(--shot-miss); stroke-width: .18; stroke-linecap: round; }
+.rink .sm-blocked .sm-hit { fill: transparent; stroke: none; }
+.rink .sm-sel, .rink .sm .sm-sel { fill: none; stroke: var(--ink); stroke-width: .12; stroke-dasharray: .3 .2; }
+.shotpad { display: grid; grid-template-columns: minmax(14rem, 26rem) 1fr; gap: .5rem 1rem; align-items: start; margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
+.shotpad .sp-field { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.shotpad .sp-field .sm { cursor: grab; }
+.shotpad .sp-side p { margin: 0 0 .35rem; }
+.shotpad .sp-title { font-size: .9rem; }
+@media (max-width: 640px) { .shotpad { grid-template-columns: 1fr; } }
+.shotmap { margin: .4rem 0 .2rem; max-width: 34rem; }
+.shot-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; color: var(--muted); }
+.shot-legend .sl-item { display: inline-flex; align-items: center; gap: .3rem; }
+.shot-legend svg { width: .9rem; height: .9rem; }
+.shot-legend .sm-goal circle { fill: var(--shot-goal); }
+.shot-legend .sm-on circle { fill: var(--shot-on); }
+.shot-legend .sm-off circle { fill: none; stroke: var(--shot-miss); stroke-width: .25; }
+.shot-legend .sm-blocked path { stroke: var(--shot-miss); stroke-width: .3; stroke-linecap: round; }
+.shot-legend .sm-blocked .sm-hit { fill: transparent; }
+table.stats.shotq { margin-top: .5rem; }
+table.stats.shotq td { white-space: nowrap; }
+.export .shot-export select { margin-left: .3rem; }

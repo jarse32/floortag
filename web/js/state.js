@@ -27,6 +27,7 @@ export const state = {
   tags: [],            // eigene Tags (Analyse-Ebene), getrennt vom Sync gespeichert, siehe tags.js
   complete: {},        // { 1: { home: true, guest: false } } Schüsse vollständig erfasst, gehört zur Tag-Ebene
   lineups: {},         // { event_id: { home: [nr], guest: [nr] } } auf dem Feld bei Toren, gehört zur Tag-Ebene
+  shotDir: {},         // { 1: 'right' } Richtung, in die Heim im Video angreift (nur gesetzte Abschnitte), Eingabehilfe für Schusspositionen, siehe shots.js
   goalDesc: {},        // { event_id: { origin: 'fb:…', tag: [...], raw: {…} } } Torbeschreibung nach dem Vokabular, Tag-Ebene, siehe goaldesc.js
   sharedView: false,   // geteilte Ansicht aus einem Link: nur ansehen, nichts im Browser speichern
   syncSource: null,    // { version, edited } Bezug zur veröffentlichten Version, siehe publish.js
@@ -53,5 +54,6 @@ export const ui = {
   shootout: false,     // Modus Penaltyschießen
   sideTab: 'events',   // Reiter der rechten Spalte: events | tags | stats
   statScope: 'all',    // Statistik: 'all' oder Abschnittsnummer
-  anchorForm: null     // { p, v } offenes Formular „Freien Anker setzen“
+  anchorForm: null,    // { p, v } offenes Formular „Freien Anker setzen“
+  shotPrivacy: 'names' // Spieler im Schuss-Export: names | pseudonym | none
 };

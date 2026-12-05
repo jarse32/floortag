@@ -18,7 +18,7 @@ export function save() {
       periodLen: state.periodLen, otLen: state.otLen, pauseLen: state.pauseLen, ppDelay: state.ppDelay,
       leadIn: state.leadIn, leadOut: state.leadOut, fps: state.fps, edlScope: state.edlScope, counterLen: state.counterLen,
       kleinfeld: state.kleinfeld, includePenalties: state.includePenalties, chapterPowerplay: state.chapterPowerplay, chapterTags: state.chapterTags, hideYouth: state.hideYouth,
-      syncSource: state.syncSource, lengthSource: state.lengthSource
+      shotDir: state.shotDir, syncSource: state.syncSource, lengthSource: state.lengthSource
     }));
   } catch (e) { /* Speicher nicht verfügbar */ }
   saveMeta();
@@ -93,7 +93,7 @@ export function pickVideo({ forced = null, choice = null, smId = null, own = [],
 
 // Liefert true, wenn es für dieses Spiel und Video einen eigenen Sync-Stand gab
 export function restore() {
-  state.periods = {}; state.placed = {}; state.anchors = {}; state.missing = {}; state.gsFix = {}; state.ppStart = {}; state.tags = []; state.complete = {}; state.lineups = {}; state.goalDesc = {};
+  state.periods = {}; state.placed = {}; state.anchors = {}; state.missing = {}; state.gsFix = {}; state.ppStart = {}; state.tags = []; state.complete = {}; state.lineups = {}; state.goalDesc = {}; state.shotDir = {};
   state.syncSource = null; state.lengthSource = null;
   let hadLocal = false;
   try {

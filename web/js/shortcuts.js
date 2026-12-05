@@ -20,6 +20,8 @@ export function gameShortcuts(mode, catalog = []) {
     title: 'Tags', items: [
       ...catalog.slice(0, 9).map((c, i) => [k(String(i + 1)), c.label]),
       [k('Q', 'W', 'E'), 'Ergebnis des gewählten Tags, z. B. aufs Tor / daneben / geblockt'],
+      [k('R'), 'Torschuss: Ergebnis Tor'],
+      [k('Klick'), 'aufs Spielfeld: Torschuss mit Schussort anlegen, Punkt ziehen verschiebt ihn'],
       [k('T'), 'Team wechseln'],
       [k('V', 'X'), 'im Penaltyschießen: Tor / kein Tor'],
       [k('G'), 'nächstes Tor, das für das gewählte Profil noch nicht beschrieben ist'],
