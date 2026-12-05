@@ -1,7 +1,7 @@
 // Tests für eigene Tags (FloorTag-Standard v1), Tag-Datei und Export
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG, codeOf, addTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutScore, faceoffAdvantage, isShootout, inShootout } from '../web/js/tags.js';
+import { CATALOG, codeOf, addTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, shootoutScore, faceoffAdvantage, isShootout, inShootout } from '../web/js/tags.js';
 import { buildTagFile, applyTagFile } from '../web/js/storage.js';
 import { buildClips, tagClips, toSportscodeXml, toEdl } from '../web/js/export.js';
 import { setup, miniGame } from './helpers.js';
@@ -85,6 +85,20 @@ test('Penaltyschießen: Teams wechseln ab, Stand wird gezählt', () => {
   addTag({ code: 'penalty_shot', v: 50, team: 'home', outcome: 'goal' }); // Penalty im Spiel zählt nicht mit
   assert.deepEqual(shootoutScore(), { home: 1, guest: 1, attempts: 4 });
   assert.equal(nextShootoutTeam('guest'), 'guest');
+});
+
+test('Penaltyschießen: nächstes Team nach dem Versuch vor der Stelle, läuft nach dem ersten Versuch weiter', () => {
+  setup();
+  addTag({ code: 'penalty_shot', v: 50, team: 'home', outcome: 'goal' }); // Penalty im Spiel
+  assert.equal(shootoutActive(60), false);
+  assert.equal(shootoutActive(60, true), true); // Haken gesetzt
+  addTag({ code: 'penalty_shot', v: 100, team: 'home', outcome: 'goal', shootout: true });
+  addTag({ code: 'penalty_shot', v: 130, team: 'guest', outcome: 'miss', shootout: true });
+  assert.equal(shootoutActive(90), false); // vor dem ersten Versuch
+  assert.equal(shootoutActive(160), true); // ohne Haken, z. B. nach dem Neuladen
+  assert.equal(nextShootoutTeam('home', 160), 'home');
+  assert.equal(nextShootoutTeam('home', 115), 'guest'); // Versuch dazwischen nachgetragen
+  assert.equal(nextShootoutTeam('guest', 90), 'guest'); // vor allen Versuchen: gewähltes Team
 });
 
 // ===== Export =====

@@ -5,7 +5,7 @@ import { prepareGame, events, findEvent, periodLength, teamShort } from './game.
 import { timeOf, place, setMissing, addAnchor, removeAnchor, gameTimeFor, correctGameTime } from './sync.js';
 import { save, restore, ownVideos, videoChoice, setVideoChoice, hasOwnWork, pickVideo,buildSyncFile, syncFileName, applySyncFile, saveTags, buildTagFile, tagFileName, applyTagFile, readTagFile, readOwnTags, hasOwnSync } from './storage.js';
 import { mergeTagLayer, mergeSummary } from './merge.js';
-import { CATALOG, codeOf, addTag, findTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, inShootout } from './tags.js';
+import { CATALOG, codeOf, addTag, findTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, isShootout, other } from './tags.js';
 import { buildClips, toSportscodeXml, toCsv, toEdl } from './export.js';
 import * as yt from './player.js';
 import { hasConsent, giveConsent, revokeConsent, isRemembered } from './consent.js';
@@ -623,9 +623,11 @@ function createTag(code, outcome = null, place = null) {
     if (open) { updateTag(open.id, { end: yt.now() }); ui.tagId = open.id; commitTags(); return; }
   }
   const v = yt.now();
-  const shootout = code === 'penalty_shot' && (ui.shootout || inShootout(v));
-  const team = shootout ? nextShootoutTeam(ui.tagTeam) : ui.tagTeam;
+  const shootout = code === 'penalty_shot' && shootoutActive(v, ui.shootout);
+  const team = shootout ? nextShootoutTeam(ui.tagTeam, v) : ui.tagTeam;
   ui.tagId = addTag({ code, v, team, outcome, place, shootout }).id;
+  // Im Penaltyschießen zeigt die Teamwahl gleich das Team des nächsten Versuchs
+  if (shootout) ui.tagTeam = other(team) || ui.tagTeam;
   commitTags();
 }
 // Tag löschen, mit „Rückgängig“ in der Meldung
@@ -643,7 +645,11 @@ $('#tagbar').addEventListener('click', e => {
   if (d.tagteam) { ui.tagTeam = d.tagteam; renderAll(); return; }
   if (d.tag) { createTag(d.tag, d.outcome || null, d.place || null); return; }
   if (!tag) return;
-  if ('editTeam' in d) updateTag(tag.id, { team: d.editTeam || null });
+  if ('editTeam' in d) {
+    updateTag(tag.id, { team: d.editTeam || null });
+    // Team eines Versuchs korrigiert: die Teamwahl zieht für den nächsten Versuch mit
+    if (isShootout(tag)) ui.tagTeam = nextShootoutTeam(ui.tagTeam, yt.now());
+  }
   else if (d.editOutcome) updateTag(tag.id, { outcome: tag.outcome === d.editOutcome ? null : d.editOutcome });
   else if (d.editPlace) updateTag(tag.id, { place: tag.place === d.editPlace ? null : d.editPlace });
   else if (d.editPlayer) { const [side, nr] = d.editPlayer.split(':'); setPlayer(tag.id, side, Number(nr)); }
@@ -845,7 +851,7 @@ document.addEventListener('keydown', e => {
   }
   else if (k === 'g' && ui.mode === 'analysis') nextOpenGoalStep();
   else if (k === 't') { ui.tagTeam = ui.tagTeam === 'home' ? 'guest' : 'home'; renderAll(); }
-  else if ((ui.shootout || inShootout(yt.now())) && (k === 'v' || k === 'x')) createTag('penalty_shot', k === 'v' ? 'goal' : 'miss');
+  else if (shootoutActive(yt.now(), ui.shootout) && (k === 'v' || k === 'x')) createTag('penalty_shot', k === 'v' ? 'goal' : 'miss');
   else if (k === 'escape' && ui.tagId) { ui.tagId = null; renderAll(); }
   else if ((k === 'delete' || k === 'backspace') && ui.tagId && ui.mode === 'analysis') { e.preventDefault(); deleteTag(ui.tagId); }
   else if (k === 'enter' && ui.selectedId != null) { e.preventDefault(); const ev = findEvent(ui.selectedId); if (ev) placeEvent(ev, yt.now()); }

@@ -149,9 +149,15 @@ export function isShootout(t) {
   return t.code === 'penalty_shot' && (!!t.shootout || inShootout(t.v));
 }
 const shootoutTags = () => state.tags.filter(isShootout);
-export function nextShootoutTeam(fallback = 'home') {
-  const list = shootoutTags();
-  return list.length ? other(list[list.length - 1].team) || fallback : fallback;
+// Läuft an Videostelle v ein Penaltyschießen? Haken gesetzt (flag), Abschnitt 5 begonnen
+// oder davor schon ein Versuch getaggt (der Haken wird nicht gespeichert, so geht es nach dem Neuladen weiter)
+export function shootoutActive(v, flag = false) {
+  return !!flag || inShootout(v) || shootoutTags().some(t => t.v <= v);
+}
+// Team des nächsten Versuchs: das andere als beim letzten Versuch vor Videostelle v
+export function nextShootoutTeam(fallback = 'home', v = Infinity) {
+  const before = shootoutTags().filter(t => t.v <= v);
+  return before.length ? other(before[before.length - 1].team) || fallback : fallback;
 }
 export function shootoutScore() {
   const list = shootoutTags(), score = { home: 0, guest: 0, attempts: list.length };
