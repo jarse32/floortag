@@ -8,6 +8,7 @@ import { buildClips } from './export.js';
 import { goalSituations } from './stats.js';
 import { applyLeagueLengths, leagueLengths } from './leagueinfo.js';
 import { getVocabulary, within } from './goaldesc.js';
+import { applyTeamEntry } from './teamshare.js';
 
 // Feste Kategorien aus Saisonmanager-Daten und „Torhüter raus“, jeweils aus Sicht des gewählten Teams
 export const SCENE_GROUPS = [
@@ -140,12 +141,14 @@ const SETTINGS = ['periodLen', 'otLen', 'pauseLen', 'ppDelay', 'leadIn', 'leadOu
 const DEFAULTS = Object.fromEntries(SETTINGS.map(k => [k, state[k]]));
 
 // Lädt ein Spiel mit eigenem Stand (aus diesem Browser) oder veröffentlichtem Sync; speichert nie etwas
-export function loadGameState(data, video, { pub = null, league = null } = {}) {
+// Mit entry (aus dem Teilen-Link eines Teams) gilt allein der Stand aus dem Link, der eigene bleibt unberührt.
+export function loadGameState(data, video, { pub = null, league = null, entry = null } = {}) {
   prepareGame(data);
   Object.assign(state, DEFAULTS);
   state.videoId = video;
   state.sharedView = true; // Schutz: save() und saveTags() schreiben in diesem Zustand nicht
   if (league) applyLeagueLengths(leagueLengths(league));
+  if (entry) { applyTeamEntry(entry, pub); return hasSyncData() ? 'shared' : null; }
   restore();
   const source = hasSyncData() ? 'own' : pub ? 'published' : null;
   if (source === 'published') applySyncFile(pub);

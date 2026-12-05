@@ -429,6 +429,9 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .sc-pick label { display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; }
 .sc-pick [hidden] { display: none; }
 .sc-single .score { color: var(--pine); padding: 0 .2rem; }
+/* Hinweis bei einem geteilten Team-Link */
+.sc-shared { background: var(--pine-soft); border-left: 3px solid var(--pine); padding: .5rem .8rem; border-radius: 4px; margin: .4rem 0; }
+.sc-shared a { margin-left: .3rem; }
 .sc-pick select { max-width: 22rem; }
 .sc-tabs { margin-bottom: 1rem; }
 .sc-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(20rem, 1fr); gap: 1.5rem; align-items: start; }

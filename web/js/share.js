@@ -6,10 +6,10 @@ import { state } from './state.js';
 import { codeOf } from './tags.js';
 
 export const SHARE_PREFIX = '#ft=';
-const SETTINGS = ['periodLen', 'otLen', 'pauseLen', 'leadIn', 'leadOut', 'counterLen', 'kleinfeld', 'ppDelay'];
+export const SETTINGS = ['periodLen', 'otLen', 'pauseLen', 'leadIn', 'leadOut', 'counterLen', 'kleinfeld', 'ppDelay'];
 
 // Tags kompakt: nur gefüllte Felder, Kurznamen
-function packTag(t) {
+export function packTag(t) {
   const p = { c: t.code, v: Math.round(t.v * 10) / 10 };
   if (t.team) p.t = t.team === 'home' ? 'h' : 'g';
   if (t.outcome) p.o = t.outcome;

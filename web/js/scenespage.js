@@ -17,7 +17,8 @@ import { overlayText } from './overlay.js';
 import { mountStage, EMPTY_MODEL } from './stageview.js';
 import { createRemote } from './remoteplayer.js';
 import { TOOLS, STYLES, COLORS, DEFAULTS, LINE_TOOLS, createSketch, startShape, extendShape, finishShape } from './draw.js';
-import { SHARE_PREFIX, decodeShare, applySharePayload } from './share.js';
+import { SHARE_PREFIX, decodeShare, encodeShare, applySharePayload, buildSharePayload } from './share.js';
+import { isTeamPayload, selectionOf, teamEntry, teamPayload, LONG_LINK } from './teamshare.js';
 import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
 import { installShortcuts, SCENES_SHORTCUTS } from './shortcuts.js';
@@ -37,6 +38,8 @@ const view = {
   remote: false, // Präsentation im Beamer-Fenster, hier die Referentenansicht
   draw: false, // Zeichnen: Video angehalten, Zeiger malt statt zu steuern
   single: null, // Einzelspiel: { g, data, video, shared, pub, league } statt Liga
+  sharedTeam: null, // Teilen-Link eines Teams (#ft=…): nur die Spiele und Stände aus dem Link
+  loaded: [], // geladene Spiele der Ligaansicht { g, data, video, pub, pubVersion, entry } (für „Auswahl teilen“)
   overlayUntil: 0 // bis wann die Einblendung unten links steht (danach blendet sie aus, außer „Einblendung bleibt“)
 };
 // Vorlieben fürs Präsentieren (nur diese werden gespeichert)
@@ -66,6 +69,7 @@ function showToast(text) {
 $('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
 
 function savePrefs() {
+  if (view.sharedTeam) return; // Auswahl aus einem geteilten Link ist nicht die eigene
   // Im Einzelspiel bleiben Liga und Team der Ligaansicht erhalten, nur die Filter werden gemerkt
   const prev = view.single ? readPrefs() : null;
   const league = prev ? prev.league : $('#leagueSelect').value, team = prev ? prev.team : view.team;
@@ -146,10 +150,14 @@ async function loadTeam(team) {
   const run = ++view.run;
   if (team !== view.team && view.team != null) view.player = null; // anderes Team, andere Spieler
   view.team = team; view.current = null; view.playAll = false;
+  // Teilen-Link eines anderen Teams gilt nicht mehr
+  if (view.sharedTeam && view.sharedTeam.team !== team) leaveSharedTeam();
+  const shared = view.sharedTeam;
   savePrefs(); updateUrl();
-  const local = scanLocal();
+  const local = shared ? new Map() : scanLocal();
+  const entries = new Map(shared ? shared.gs.map(e => [Number(e.g), e]) : []);
   const pubByGame = new Map();
-  try {
+  if (!shared) try {
     for (const [video, entry] of Object.entries(await fetchIndex() || {})) {
       const prev = pubByGame.get(entry.game_id);
       if (!prev || entry.periods > prev.periods) pubByGame.set(entry.game_id, { ...entry, video });
@@ -158,8 +166,9 @@ async function loadTeam(team) {
   view.games = view.schedule.games.filter(g => sideOf(g, team)).map(g => {
     const mine = local.get(Number(g.id)) || [];
     const own = mine.find(x => x.synced) || null;
-    const pub = pubByGame.get(Number(g.id)) || null;
-    return { ...g, side: sideOf(g, team), own, pub, tags: Math.max(0, ...mine.map(x => x.tags)), source: own ? 'own' : pub ? 'published' : null, scenes: 0, error: null };
+    const pub = pubByGame.get(Number(g.id)) || null, entry = entries.get(Number(g.id)) || null;
+    const source = shared ? (entry ? 'shared' : null) : own ? 'own' : pub ? 'published' : null;
+    return { ...g, side: sideOf(g, team), own, pub, entry, tags: Math.max(0, ...mine.map(x => x.tags)), source, scenes: 0, error: null };
   }).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   view.scenes = [];
   document.querySelector('.sc-tabs').hidden = false;
@@ -170,17 +179,21 @@ async function loadTeam(team) {
   for (const [n, g] of todo.entries()) {
     $('#loadNote').textContent = `Szenen werden geladen … ${n} von ${todo.length} Spielen`;
     try {
-      const video = g.own ? g.own.video : g.pub.video;
+      const entry = g.entry;
+      const video = entry ? entry.vid : g.own ? g.own.video : g.pub.video;
       const data = await getJson(`api/game.php?id=${encodeURIComponent(g.id)}`);
-      const pub = g.own ? null : ((await fetchPublished(video)) || {}).sync || null;
+      // Veröffentlichter Sync: im Teilen-Link die genannte Version, sonst die neueste
+      const needPub = entry ? !entry.s && entry.pv : !g.own;
+      const res = needPub ? (await fetchPublished(video, entry ? entry.pv : undefined)) || {} : {};
       if (run !== view.run) return; // inzwischen ein anderes Team gewählt
-      loaded.push({ g, data, pub, video });
+      loaded.push({ g, data, pub: res.sync || null, pubVersion: res.version || null, video, entry });
     } catch (e) { g.error = e.message; }
   }
   if (run !== view.run) return;
+  view.loaded = loaded;
   // Abstand Strafe → Spielbeginn: wo gesetzt, gilt der eigene; sonst der Durchschnitt aus allen Spielen mit gesetzten Beginnen.
   // Laden und Auswerten jeweils ohne await dazwischen: der Zustand gehört in dieser Zeit diesem Spiel
-  const load = x => loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league });
+  const load = loadLoaded;
   const gaps = loaded.flatMap(x => (load(x) ? ppGaps() : []));
   view.ppGap = gaps.length ? { sec: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length), count: gaps.length } : null;
   for (const x of loaded) {
@@ -197,8 +210,73 @@ async function loadTeam(team) {
   if (run !== view.run) return;
   const synced = view.games.filter(g => g.result && g.source).length, played = view.games.filter(g => g.result).length;
   const gapNote = view.ppGap ? ` · Über- und Unterzahl ohne gesetzten Beginn starten ${view.ppGap.sec} s nach der Strafe (Durchschnitt aus ${view.ppGap.count} gesetzten)` : '';
-  $('#loadNote').textContent = `${synced} von ${played} gespielten Spielen mit Sync${gapNote}`;
+  $('#loadNote').textContent = shared
+    ? `${synced} ${synced === 1 ? 'Spiel' : 'Spiele'} aus dem geteilten Link${gapNote}`
+    : `${synced} von ${played} gespielten Spielen mit Sync${gapNote}`;
   render();
+}
+// Ein geladenes Spiel in den Zustand holen (ohne await, siehe loadTeam); gibt die Quelle zurück
+function loadLoaded(x) {
+  return loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league, entry: x.entry });
+}
+
+// ===== Teilen-Link eines Teams =====
+function showSharedNote() {
+  const el = $('#sharedNote'), p = view.sharedTeam;
+  el.hidden = !p;
+  if (!p) return;
+  const own = new URL(location.href); own.hash = '';
+  el.innerHTML = `Du siehst die Szenen aus einem geteilten Link, mit den Tags und Torbeschreibungen der geteilten Auswahl. In deinem Browser wird nichts gespeichert.
+    <a href="${esc(own.toString())}" data-own-view>Eigene Stände ansehen</a>`;
+}
+function leaveSharedTeam() {
+  view.sharedTeam = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  showSharedNote();
+}
+$('#sharedNote').addEventListener('click', e => {
+  if (!e.target.closest('[data-own-view]')) return;
+  e.preventDefault();
+  leaveSharedTeam();
+  if (view.team && view.schedule) loadTeam(view.team);
+});
+
+// Link zur aktuellen Auswahl: Liga, Team und Filter in der Adresse, die Stände dahinter (#ft=…)
+async function shareSelection() {
+  const list = filtered();
+  if (!list.length) { showToast('Wähl zuerst Szenen aus, die du teilen möchtest.'); return; }
+  let payload, games = 1;
+  if (view.single) {
+    // Einzelspiel: wie „Link teilen“ in der Spielansicht; der Stand des Spiels ist geladen
+    const { data, video, pub, league, shared } = view.single;
+    loadGameState(data, video, { pub, league });
+    if (shared) applySharePayload(shared);
+    payload = buildSharePayload();
+  } else {
+    const pick = selectionOf(list);
+    const entries = [];
+    for (const x of view.loaded) {
+      const source = loadLoaded(x);
+      if (!source) continue;
+      // Entspricht der Stand einer veröffentlichten Version, genügt deren Nummer
+      const pv = x.entry ? x.entry.pv || null
+        : source === 'published' ? x.pubVersion
+        : state.syncSource && !state.syncSource.edited ? state.syncSource.version : null;
+      entries.push(teamEntry(pv, pick.get(`${x.g.id}:${x.video}`)));
+    }
+    games = entries.length;
+    payload = teamPayload($('#leagueSelect').value, view.team, entries);
+  }
+  updateUrl();
+  const url = new URL(location.href);
+  url.hash = SHARE_PREFIX + await encodeShare(payload);
+  const link = url.toString();
+  const goals = view.single ? Object.keys(payload.d || {}).length : payload.gs.reduce((n, e) => n + Object.keys(e.d || {}).length, 0);
+  const what = `${list.length} ${list.length === 1 ? 'Szene' : 'Szenen'}${view.single ? '' : ` aus ${games} ${games === 1 ? 'Spiel' : 'Spielen'}`}`;
+  const long = link.length > LONG_LINK ? ` Der Link ist sehr lang (${Math.round(link.length / 1000)} kB). Manche Messenger kürzen so lange Links; grenz die Auswahl dann weiter ein.` : '';
+  if (canShareNative()) { try { await navigator.share({ title: `Szenen ${view.team}`, url: link }); } catch (e) { /* abgebrochen */ } return; }
+  try { await navigator.clipboard.writeText(link); showToast(`Link kopiert: ${what}${goals ? `, ${goals} ${goals === 1 ? 'Tor' : 'Tore'} mit Torbeschreibung` : ''}.${long}`); }
+  catch (e) { window.prompt('Link zur Auswahl', link); }
 }
 
 // ===== Einzelspiel =====
@@ -304,7 +382,7 @@ function renderFilters() {
   const chip = k => `<button class="sc-chip" data-cat="${esc(k)}" aria-pressed="${view.filter.has(k)}" ${n[k] ? '' : 'disabled'}>${esc(catLabel(k))} <span>${n[k] || 0}</span></button>`;
   const tagCats = Object.keys(n).filter(k => k.startsWith('tag:')).sort((a, b) => catLabel(a).localeCompare(catLabel(b), 'de'));
   $('#filters').innerHTML = SCENE_GROUPS.map(g => `<div class="sc-group"><span class="sc-gtitle">${esc(g.title)}</span>${g.cats.map(([k]) => chip(k)).join('')}</div>`).join('') +
-    `<div class="sc-group"><span class="sc-gtitle">Eigene Tags</span>${tagCats.length ? tagCats.map(chip).join('') : '<span class="note">Nur aus Spielen, die du in diesem Browser getaggt hast.</span>'}</div>` +
+    `<div class="sc-group"><span class="sc-gtitle">Eigene Tags</span>${tagCats.length ? tagCats.map(chip).join('') : `<span class="note">${view.sharedTeam ? 'Der geteilte Link enthält keine Tags dieser Art.' : 'Nur aus Spielen, die du in diesem Browser getaggt hast.'}</span>`}</div>` +
     vocabFiltersHtml() +
     (view.filter.size || view.vfilter.size ? '<button class="btn small quiet sc-clear" data-clear>Auswahl aufheben</button>' : '');
 }
@@ -372,7 +450,7 @@ function renderGames() {
   $('#gameFilter').innerHTML = Object.entries(groups).map(([k, [label, list]]) => `<button data-gfilter="${k}" aria-pressed="${view.gameFilter === k}">${label} (${list.length})</button>`).join('');
   const shown = groups[view.gameFilter][1];
   if (!shown.length) { $('#gameList').innerHTML = '<p class="ov-empty">Keine Spiele in dieser Auswahl.</p>'; return; }
-  const syncCell = g => g.source === 'own' ? 'eigener Sync' : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
+  const syncCell = g => g.source === 'shared' ? 'aus dem Link' : g.source === 'own' ? 'eigener Sync' : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
   $('#gameList').innerHTML = `<div class="ov-tablewrap"><table class="stats ov-table sc-games">
     <thead><tr><th>Datum</th><th>Spiel</th><th>Sync</th><th>Tags</th><th>Szenen</th><th></th></tr></thead>
     <tbody>${shown.map(g => `<tr class="${g.result ? '' : 'upcoming'}">
@@ -864,9 +942,12 @@ async function shareScene(s) {
   catch (e) { window.prompt('Link zur Szene', url); }
 }
 
-$('#leagueSelect').addEventListener('change', e => { view.games = []; view.scenes = []; render(); if (e.target.value) loadSchedule(e.target.value); savePrefs(); });
+$('#leagueSelect').addEventListener('change', e => { if (view.sharedTeam) leaveSharedTeam(); view.games = []; view.scenes = []; render(); if (e.target.value) loadSchedule(e.target.value); savePrefs(); });
 $('#teamSelect').addEventListener('change', e => { if (!e.target.value) return; if (view.single) selectSingleTeam(e.target.value); else loadTeam(e.target.value); });
 $('#teamForm').addEventListener('submit', e => e.preventDefault());
+// Ein geteilter Link auf dieselbe Seite ändert nur den Teil hinter #: neu laden, damit er gilt
+window.addEventListener('hashchange', () => { if (location.hash.startsWith(SHARE_PREFIX)) location.reload(); });
+$('#shareSelBtn').addEventListener('click', () => shareSelection().catch(e => showToast(`Teilen hat nicht geklappt: ${e.message}`)));
 
 document.querySelectorAll('[data-stab]').forEach(b => b.addEventListener('click', () => { view.tab = b.dataset.stab; render(); }));
 $('#filters').addEventListener('click', e => {
@@ -970,9 +1051,19 @@ async function init() {
     await loadSingle(Number(single), vid && /^[\w-]{11}$/.test(vid) ? vid : null, shared, params.get('team'));
     return;
   }
+  // Teilen-Link eines Teams: Liga und Team aus dem Link
+  if (location.hash.startsWith(SHARE_PREFIX)) {
+    try {
+      const p = await decodeShare(location.hash.slice(SHARE_PREFIX.length));
+      if (!isTeamPayload(p)) throw new Error('Der Link gehört zu keinem Team.');
+      view.sharedTeam = p;
+    } catch (e) { showError(`Der geteilte Link lässt sich nicht öffnen: ${e.message}`); history.replaceState(null, '', location.pathname + location.search); }
+  }
+  showSharedNote();
   await loadLeagues();
-  const league = params.get('liga') || prefs.league;
-  const team = params.get('team') || prefs.team || null;
+  const st = view.sharedTeam;
+  const league = (st && st.liga) || params.get('liga') || prefs.league;
+  const team = (st && st.team) || params.get('team') || prefs.team || null;
   if (league && /^\d{1,9}$/.test(league)) {
     if (![...$('#leagueSelect').options].some(o => o.value === league)) $('#leagueSelect').insertAdjacentHTML('beforeend', `<option value="${esc(league)}">Liga ${esc(league)}</option>`);
     $('#leagueSelect').value = league;

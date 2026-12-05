@@ -116,7 +116,7 @@ export function tagClips(tag, names) {
   if (isShootout(tag)) labels.push(['Penaltyschießen', 'ja']);
   if (tag.comment) labels.push(['Kommentar', tag.comment]);
   const vocabId = vocabIdOf(tag);
-  const clips = [{ code: team ? `${def.label} ${names[team]}` : def.label, kind: 'tag', tagKey: def.key, side: team || null, label: def.label,
+  const clips = [{ code: team ? `${def.label} ${names[team]}` : def.label, kind: 'tag', tagKey: def.key, tagId: tag.id, side: team || null, label: def.label,
     color: team ? COLORS[team] : COLORS.special, start, end, labels: vocabId ? [...labels, ['Vokabular', vocabId]] : labels }];
   const derived = def.derivedAll || (def.derived && def.derived[tag.outcome]);
   if (derived && opp) {
@@ -127,7 +127,7 @@ export function tagClips(tag, names) {
       const gk = goalieAt(opp, tag.v);
       if (gk != null) flipped.push(['Torhüter', personLabel(opp, gk)]);
     }
-    clips.push({ code: `${derived} ${names[opp]}`, kind: 'tag-derived', tagKey: def.key, side: opp, label: derived, color: COLORS[opp], start, end,
+    clips.push({ code: `${derived} ${names[opp]}`, kind: 'tag-derived', tagKey: def.key, tagId: tag.id, side: opp, label: derived, color: COLORS[opp], start, end,
       labels: [['Team', names[opp]], ...flipped] });
   }
   return clips;
