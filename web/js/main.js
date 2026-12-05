@@ -5,13 +5,13 @@ import { prepareGame, events, findEvent, periodLength, teamShort } from './game.
 import { timeOf, place, setMissing, addAnchor, removeAnchor, gameTimeFor, correctGameTime } from './sync.js';
 import { save, restore, ownVideos, videoChoice, setVideoChoice, hasOwnWork, pickVideo,buildSyncFile, syncFileName, applySyncFile, saveTags, buildTagFile, tagFileName, applyTagFile, readTagFile, readOwnTags, hasOwnSync } from './storage.js';
 import { mergeTagLayer, mergeSummary } from './merge.js';
-import { CATALOG, codeOf, addTag, findTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, isShootout, other } from './tags.js';
+import { CATALOG, normalizePanel, togglePanelKey, codeOf, addTag, findTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, isShootout, other } from './tags.js';
 import { buildClips, toSportscodeXml, toCsv, toEdl } from './export.js';
 import * as yt from './player.js';
 import { hasConsent, giveConsent, revokeConsent, isRemembered } from './consent.js';
 import { $, renderAll, renderMatchline, renderStrip, updateClock, showPlayerMessage } from './render.js';
 import { statsAsTsv } from './stats.js';
-import { teamForHalf, attacksRight, dirPeriodAt, flipDirection, retargetShot, isShot, exportShots, toShotCsv, toShotJson, shotForGoal } from './shots.js';
+import { teamForHalf, attacksRight, dirPeriodAt, flipDirection, retargetShot, isShot, exportShots, toShotCsv, toShotJson, shotForGoal, createGoalShots } from './shots.js';
 import { fieldToShot, shotToField, clampField, FIELD } from './shotgeo.js';
 import { VOCAB_VERSION } from './vocab.js';
 import { SHARE_PREFIX, decodeShare, applySharePayload, shareUrl } from './share.js';
@@ -522,7 +522,7 @@ function handleEventAction(e) {
       ui.tagId = shot ? shot.id : addTag({ code: 'shot', v: t, team: ev.event_team, outcome: 'goal' }).id;
       if (!shot && ev.number != null) setPlayer(ui.tagId, ev.event_team, Number(ev.number));
       commitTags();
-      $('#tagbar').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      $('#shotbar').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;
     }
     case 'placeback': {
@@ -653,12 +653,31 @@ function deleteTag(id) {
   const def = codeOf(tag.code);
   showToast(`Tag „${def ? def.label : tag.code}“ bei ${fmt(tag.v)} gelöscht.`, ['Rückgängig', () => { restoreTag(tag); ui.tagId = tag.id; commitTags(); }]);
 }
-$('#tagbar').addEventListener('click', e => {
+// Gewähltes Tag-Panel, gemerkt unter floortag:tag-panel; ohne Wahl „Alle“
+try { ui.tagPanel = normalizePanel(JSON.parse(localStorage.getItem('floortag:tag-panel') || 'null')); } catch (e) { ui.tagPanel = normalizePanel(null); }
+function setTagPanel(p) {
+  ui.tagPanel = normalizePanel(p);
+  try { localStorage.setItem('floortag:tag-panel', JSON.stringify(ui.tagPanel)); } catch (e) { /* ignorieren */ }
+}
+// Tag-Leiste und Schuss-Leiste teilen sich die Bedienung (Codes, Nachtrag, Seiten tauschen)
+function tagBarClick(e) {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, tag = ui.tagId && findTag(ui.tagId);
   if (d.tagteam) { ui.tagTeam = d.tagteam; renderAll(); return; }
+  // Tag-Panels: welche Codes die Leiste zeigt (nur eine Vorliebe dieses Browsers)
+  if (d.panel) { setTagPanel({ ...normalizePanel(ui.tagPanel), mode: d.panel }); ui.panelEdit = d.panel === 'custom'; renderAll(); return; }
+  if ('panelEdit' in d) { ui.panelEdit = true; renderAll(); return; }
+  if ('panelDone' in d) { ui.panelEdit = false; renderAll(); return; }
+  if (d.panelKey) { setTagPanel(togglePanelKey(ui.tagPanel, d.panelKey)); renderAll(); return; }
   if (d.tag) { createTag(d.tag, d.outcome || null, d.place || null); return; }
   if (d.shotdir) { flipSides(Number(d.shotdir)); return; }
+  if ('goalshots' in d) {
+    const created = createGoalShots();
+    commitTags();
+    showToast(`${created.length === 1 ? '1 Torschuss' : `${created.length} Torschüsse`} mit Torschütze angelegt. Jetzt nur noch den Ort setzen: Schuss in der Tag-Liste wählen, aufs Feld tippen.`,
+      ['Rückgängig', () => { const ids = new Set(created.map(t => t.id)); state.tags = state.tags.filter(t => !ids.has(t.id)); commitTags(); }]);
+    return;
+  }
   if (!tag) return;
   if ('editTeam' in d) {
     retargetShot(tag, d.editTeam || null); // Schuss: Punkt bleibt auf dem Feld, gilt jetzt für das andere Tor
@@ -673,6 +692,7 @@ $('#tagbar').addEventListener('click', e => {
   else if (d.tagact === 'seek') { yt.seek(tag.v - 3); return; }
   else if (d.tagact === 'endnow') updateTag(tag.id, { end: yt.now() });
   else if (d.tagact === 'clearloc') delete tag.loc;
+  else if (d.tagact === 'togoal') { const ev = findEvent(Number(d.id)); if (ev) { ui.sideTab = 'events'; describeGoal(ev); } return; }
   else if (d.tagact === 'restart') {
     // Neue Phase für dasselbe Team ab der aktuellen Stelle; läuft schon eine, diese auswählen
     const open = openPhase(tag.code, tag.team);
@@ -682,7 +702,9 @@ $('#tagbar').addEventListener('click', e => {
   else if (d.tagact === 'close') { ui.tagId = null; renderAll(); return; }
   else return;
   commitTags();
-});
+}
+$('#tagbar').addEventListener('click', tagBarClick);
+$('#shotbar').addEventListener('click', tagBarClick);
 // ===== Schuss-Modul: Schussort auf dem Feld =====
 // Ein Tipp legt einen Torschuss an (Team = wer auf dieser Hälfte angreift) oder setzt die Position des gewählten
 // Schusses, solange er keine hat. Den Punkt des gewählten Schusses kann man ziehen.
@@ -694,7 +716,7 @@ function fieldPoint(e) {
   return clampField(p.x, p.y);
 }
 let shotDrag = null;
-$('#tagbar').addEventListener('pointerdown', e => {
+$('#shotbar').addEventListener('pointerdown', e => {
   if (!e.target.closest('#shotField') || ui.mode !== 'analysis') return;
   e.preventDefault();
   const sel = ui.tagId && findTag(ui.tagId);
@@ -708,7 +730,7 @@ $('#tagbar').addEventListener('pointerdown', e => {
   if (hit) { ui.tagId = hit.dataset.shot; const t = findTag(ui.tagId); if (t) yt.seek(t.v - 3); renderAll(); return; }
   shotTap(fieldPoint(e));
 });
-$('#tagbar').addEventListener('pointermove', e => {
+$('#shotbar').addEventListener('pointermove', e => {
   if (!shotDrag) return;
   const tag = findTag(shotDrag.id); if (!tag) return;
   const f = fieldPoint(e);
@@ -719,8 +741,8 @@ $('#tagbar').addEventListener('pointermove', e => {
   if (g) { const at = shotToField(tag.loc, attacksRight(tag.team, shotDrag.p)); g.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', at.fx); c.setAttribute('cy', at.fy); }); }
 });
 const endDrag = () => { if (!shotDrag) return; const moved = shotDrag.moved; shotDrag = null; if (moved) commitTags(); };
-$('#tagbar').addEventListener('pointerup', endDrag);
-$('#tagbar').addEventListener('pointercancel', endDrag);
+$('#shotbar').addEventListener('pointerup', endDrag);
+$('#shotbar').addEventListener('pointercancel', endDrag);
 
 function shotTap({ fx, fy }) {
   const sel = ui.tagId && findTag(ui.tagId);

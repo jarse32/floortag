@@ -703,7 +703,11 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 .rink .sm-blocked path { stroke: var(--shot-miss); stroke-width: .18; stroke-linecap: round; }
 .rink .sm-blocked .sm-hit { fill: transparent; stroke: none; }
 .rink .sm-sel, .rink .sm .sm-sel { fill: none; stroke: var(--ink); stroke-width: .12; stroke-dasharray: .3 .2; }
-.shotpad { display: grid; grid-template-columns: minmax(14rem, 26rem) 1fr; gap: .5rem 1rem; align-items: start; margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
+.shotbar { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .8rem; }
+.shotpad { display: grid; grid-template-columns: minmax(14rem, 21rem) 1fr; gap: .5rem 1rem; align-items: start; }
+.shotpad .tag-editor { margin-top: 0; padding-top: 0; border-top: 0; gap: .3rem; }
+.shotpad .te-row { grid-template-columns: 4.6rem 1fr; }
+.shotpad .sp-foot { margin-top: .4rem; }
 .shotpad .sp-field { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 .shotpad .sp-field .sm { cursor: grab; }
 .shotpad .sp-side p { margin: 0 0 .35rem; }
@@ -721,3 +725,6 @@ dialog.kb-dialog h3 { margin: 1rem 0 .4rem; font: 700 1.05rem var(--display); }
 table.stats.shotq { margin-top: .5rem; }
 table.stats.shotq td { white-space: nowrap; }
 .export .shot-export select { margin-left: .3rem; }
+.panel-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .6rem; padding: .5rem; border: 1px dashed var(--line); border-radius: 6px; font-size: .88rem; }
+.panel-edit .lbl { color: var(--muted); margin-right: .2rem; }
+.chip.wide { padding: .2rem .55rem; }

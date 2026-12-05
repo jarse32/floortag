@@ -39,6 +39,29 @@ export const CATALOG = [
 ];
 
 export function codeOf(key) { return CATALOG.find(c => c.key === key); }
+
+// ===== Tag-Panels: welche Codes die Tag-Leiste zeigt =====
+// Nur eine Vorliebe dieses Browsers (floortag:tag-panel), keine Analysedaten: nicht im Spielstand, Link oder Tag-Datei.
+// Die Tasten 1–9 bleiben immer gleich, auch für ausgeblendete Codes.
+export const PANELS = [['shots', 'Nur Schüsse'], ['all', 'Alle'], ['custom', 'Eigene Auswahl']];
+export function normalizePanel(p) {
+  const mode = PANELS.some(([k]) => k === (p && p.mode)) ? p.mode : 'all';
+  const keys = Array.isArray(p && p.keys) ? CATALOG.map(c => c.key).filter(k => p.keys.includes(k)) : CATALOG.map(c => c.key);
+  return { mode, keys };
+}
+// Schlüssel der sichtbaren Codes in Katalog-Reihenfolge
+export function panelCodes(p) {
+  const { mode, keys } = normalizePanel(p);
+  if (mode === 'shots') return ['shot'];
+  if (mode === 'custom') return keys;
+  return CATALOG.map(c => c.key);
+}
+// Code in der eigenen Auswahl an- oder abwählen
+export function togglePanelKey(p, key) {
+  const n = normalizePanel(p);
+  const keys = n.keys.includes(key) ? n.keys.filter(k => k !== key) : [...n.keys, key];
+  return normalizePanel({ mode: 'custom', keys });
+}
 // Begriff im Open Floorball Vocabulary für einen Tag oder null
 export function vocabIdOf(tag) {
   const def = codeOf(tag.code);

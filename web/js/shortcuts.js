@@ -21,6 +21,7 @@ export function gameShortcuts(mode, catalog = []) {
       ...catalog.slice(0, 9).map((c, i) => [k(String(i + 1)), c.label]),
       [k('Q', 'W', 'E'), 'Ergebnis des gewählten Tags, z. B. aufs Tor / daneben / geblockt'],
       [k('R'), 'Torschuss: Ergebnis Tor'],
+      [k('1', '…', '9'), 'gelten auch für Codes, die das gewählte Panel ausblendet'],
       [k('Klick'), 'aufs Spielfeld: Torschuss mit Schussort anlegen, Punkt ziehen verschiebt ihn'],
       [k('T'), 'Team wechseln'],
       [k('V', 'X'), 'im Penaltyschießen: Tor / kein Tor'],

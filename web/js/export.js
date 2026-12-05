@@ -12,6 +12,11 @@ import { ppDelayEstimate, phaseStart } from './ppstart.js';
 import { lineupOf, hasLineup } from './lineups.js';
 import { goalSituations, situationLabels } from './stats.js';
 import { exportLabels, describableGoals } from './goaldesc.js';
+import { shotForGoal, linkGoals } from './shots.js';
+import { shotMetrics } from './shotgeo.js';
+
+// Schussort als Labels: Distanz und Winkel (Schuss-Modul)
+const locLabels = loc => { const m = loc && shotMetrics(loc); return m ? [['Distanz', `${m.distance.toFixed(1).replace('.', ',')} m`], ['Winkel', `${m.angle.toFixed(1).replace('.', ',')}°`]] : []; };
 
 // Farben der Zeilen (0–255), für Sportscode auf 0–65535 umgerechnet
 const COLORS = { home: [29, 106, 75], guest: [45, 85, 132], period: [140, 150, 145], timeout: [181, 118, 27], special: [128, 90, 150] };
@@ -25,7 +30,7 @@ export function buildClips() {
         labels: [['Abschnitt', periodTitle(p)]] });
     }
   }
-  const situations = goalSituations(), goals = describableGoals();
+  const situations = goalSituations(), goals = describableGoals(), shotLinks = linkGoals();
   for (const e of events()) {
     const t = timeOf(e);
     if (t == null || t < 0) continue; // ohne Zeit, nicht im Video oder vor Streambeginn
@@ -47,6 +52,8 @@ export function buildClips() {
       }
       // Torbeschreibung nach dem Open Floorball Vocabulary
       labels.push(...exportLabels(e, situations, goals));
+      const shot = shotForGoal(e, shotLinks);
+      if (shot) labels.push(...locLabels(shot.loc));
     } else if (e.event_type === 'penalty') {
       code = `Strafe ${team}`;
       labels.push(['Spieler', personLabel(e.event_team, e.number)], ['Strafe', e.penalty_type_string], ['Grund', e.penalty_reason_string]);
@@ -102,6 +109,7 @@ export function tagClips(tag, names) {
   if (where) labels.push(['Abschnitt', periodTitle(where.p)], ['Spielzeit', fmtGame(where.g)]);
   if (tag.outcome) labels.push(['Ergebnis', outcomeLabel(def, tag.outcome, names)]);
   if (tag.place) labels.push(['Ort', placeLabel(def, tag.place, names)]);
+  if (def.key === 'shot') labels.push(...locLabels(tag.loc));
   if (def.key === 'faceoff') {
     const adv = faceoffAdvantage(tag);
     if (adv) labels.push(['Vorteil', names[adv]]);

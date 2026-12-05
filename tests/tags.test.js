@@ -1,7 +1,7 @@
 // Tests für eigene Tags (FloorTag-Standard v1), Tag-Datei und Export
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG, codeOf, addTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, shootoutScore, faceoffAdvantage, isShootout, inShootout } from '../web/js/tags.js';
+import { CATALOG, codeOf, addTag, updateTag, setPlayer, removeTag, restoreTag, openPhase, nextShootoutTeam, shootoutActive, shootoutScore, faceoffAdvantage, isShootout, inShootout, panelCodes, normalizePanel, togglePanelKey } from '../web/js/tags.js';
 import { buildTagFile, applyTagFile } from '../web/js/storage.js';
 import { buildClips, tagClips, toSportscodeXml, toEdl } from '../web/js/export.js';
 import { setup, miniGame } from './helpers.js';
@@ -267,4 +267,20 @@ test('Gelöschter Tag lässt sich mit allen Angaben wiederherstellen', () => {
   restoreTag(removed); // doppelt wiederherstellen legt keinen zweiten an
   assert.equal(s.tags.length, 2);
   assert.equal(removeTag('gibtsnicht'), null);
+});
+
+// ===== Tag-Panels =====
+test('Tag-Panels: Nur Schüsse, Alle, eigene Auswahl in Katalog-Reihenfolge', () => {
+  const all = CATALOG.map(c => c.key);
+  assert.deepEqual(panelCodes(null), all);
+  assert.deepEqual(panelCodes({ mode: 'quatsch' }), all);
+  assert.deepEqual(panelCodes({ mode: 'shots', keys: ['faceoff'] }), ['shot']);
+  assert.deepEqual(panelCodes({ mode: 'custom', keys: ['faceoff', 'shot', 'gibtsnicht'] }), ['shot', 'faceoff']);
+  assert.deepEqual(panelCodes({ mode: 'custom', keys: [] }), []);
+  // Neue Auswahl beginnt mit allen Codes
+  assert.deepEqual(normalizePanel({ mode: 'custom' }).keys, all);
+  let p = togglePanelKey({ mode: 'custom', keys: ['shot'] }, 'faceoff');
+  assert.deepEqual(p, { mode: 'custom', keys: ['shot', 'faceoff'] });
+  p = togglePanelKey(p, 'shot');
+  assert.deepEqual(p.keys, ['faceoff']);
 });

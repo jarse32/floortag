@@ -7,7 +7,7 @@ import { buildChapters, CHAPTER_TAGS } from './chapters.js';
 import { buildClips, EDL_SCOPES } from './export.js';
 import { powerPlayPhases } from './phases.js';
 import { ppDelayEstimate, phaseStart, phaseOfPenalty, phaseAfterBreak, ppStartOf } from './ppstart.js';
-import { CATALOG, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, shootoutScore, nextShootoutTeam, isShootout, faceoffAdvantage, goalieAt, goalkeepers } from './tags.js';
+import { CATALOG, PANELS, panelCodes, normalizePanel, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, shootoutScore, nextShootoutTeam, isShootout, faceoffAdvantage, goalieAt, goalkeepers } from './tags.js';
 import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
 import { lineupOf, forcedPlayers, fieldPlayers } from './lineups.js';
@@ -15,7 +15,7 @@ import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrowe
 import { getToken, describeChange } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
-import { homeAttacksRight, attacksRight, dirPeriodAt, shotRecords, shotBuckets, goalCoverage, situationText, isShot, positionableGoals, shotForGoal } from './shots.js';
+import { homeAttacksRight, attacksRight, dirPeriodAt, shotRecords, shotBuckets, goalCoverage, situationText, isShot, positionableGoals, shotForGoal, goalsWithoutShot, linkGoals, GOAL_LINK_SEC } from './shots.js';
 import { shotToField, shotMetrics, DISTANCE_BINS, ANGLE_BINS, binLabel } from './shotgeo.js';
 import { rinkSvg, shotMark, shotLegend } from './shotview.js';
 import { situationAtVideo } from './stats.js';
@@ -281,7 +281,7 @@ export function updateClock() {
   if (ph && dur) ph.style.left = `${Math.min(100, t / dur * 100)}%`;
   else if (dur && $('#strip').hidden) renderStrip();
   // Schussfeld: neuer Abschnitt im Video → Seiten neu zeichnen (nur ohne gewählten Schuss, der hat seinen Abschnitt)
-  if (ui.mode === 'analysis' && ui.padPeriod != null && !(ui.tagId && isShot(findTag(ui.tagId))) && dirPeriodAt(t) !== ui.padPeriod) renderTagBar();
+  if (ui.mode === 'analysis' && ui.padPeriod != null && !(ui.tagId && isShot(findTag(ui.tagId))) && dirPeriodAt(t) !== ui.padPeriod) renderShotBar();
   // Wer an der aktuellen Stelle im Tor steht
   const gi = document.getElementById('goalieInfo');
   if (gi) {
@@ -313,8 +313,11 @@ const seg = (attr, opts, current) => opts.map(([k, l]) =>
   `<button data-${attr}="${k}" aria-pressed="${current === k}">${esc(l)}</button>`).join('');
 
 function renderTagBar() {
-  const names = teamNames(), team = ui.tagTeam;
+  const names = teamNames(), team = ui.tagTeam, panel = normalizePanel(ui.tagPanel);
+  const shown = new Set(panelCodes(panel));
+  // Bei „Nur Schüsse“ reicht die Schuss-Leiste; die Taste behält ihre Nummer aus dem Katalog
   const groups = CATALOG.map((c, i) => {
+    if (!shown.has(c.key) || (panel.mode === 'shots' && c.key === 'shot')) return '';
     let buttons;
     if (c.phase) buttons = `<button class="tagbtn" data-tag="${c.key}">${openPhase(c.key, team) ? 'beenden' : 'Start'}</button>`;
     else if (c.outcomes) buttons = c.outcomes.map(([k, l]) => `<button class="tagbtn" data-tag="${c.key}" data-outcome="${k}">${esc(fill(l, names))}</button>`).join('');
@@ -328,23 +331,54 @@ function renderTagBar() {
     const sc = shootoutScore();
     so = `<span class="so-info">Stand ${sc.home}:${sc.guest} nach ${sc.attempts} Versuch${sc.attempts === 1 ? '' : 'en'}, als Nächstes ${esc(names[nextShootoutTeam(team)])}</span>`;
   }
-  $('#tagbar').innerHTML = `
-    <div class="tagbar-head">
-      <span class="lbl">Neue Tags für</span>
-      <div class="segbtns">${seg('tagteam', [['home', names.home], ['guest', names.guest]], team)}</div>
+  // Penaltyschießen nur anbieten, wo Penaltys getaggt werden (oder es schon läuft)
+  const soCtl = shown.has('penalty_shot') || so ? `
       <label class="check"><input type="checkbox" id="shootoutCheck" ${ui.shootout ? 'checked' : ''}> Penaltyschießen</label>
       <span class="so-hint">Nach dem gesetzten Beginn des Penaltyschießens automatisch</span>
-      ${so}
+      ${so}` : '';
+  const editor = ui.panelEdit ? `
+    <div class="panel-edit">
+      <span class="lbl">Codes in deiner Auswahl:</span>
+      ${CATALOG.map((c, i) => `<button class="chip wide" data-panel-key="${c.key}" aria-pressed="${panel.keys.includes(c.key)}">${i + 1} · ${esc(c.label)}</button>`).join('')}
+      <button class="btn small" data-panel-done>Fertig</button>
+    </div>` : '';
+  const empty = !groups.trim()
+    ? `<p class="note">${panel.mode === 'shots' ? 'Nur Schüsse: Getaggt wird in der Schuss-Leiste unter dem Video.' : 'Keine Codes ausgewählt.'} Die übrigen Codes gehen weiter über die Tasten 1–9.</p>`
+    : '';
+  $('#tagbar').innerHTML = `
+    <div class="tagbar-head">
+      <span class="lbl">Tags</span>
+      <div class="segbtns" role="group" aria-label="Welche Codes die Leiste zeigt">${seg('panel', PANELS, panel.mode)}</div>
+      ${panel.mode === 'custom' && !ui.panelEdit ? '<button class="linkbtn" data-panel-edit>Auswahl ändern</button>' : ''}
+      <span class="lbl">Neue Tags für</span>
+      <div class="segbtns">${seg('tagteam', [['home', names.home], ['guest', names.guest]], team)}</div>
+      ${soCtl}
       <span id="goalieInfo" class="goalie-info"></span>
     </div>
-    <div class="codes">${groups}</div>
-    ${shotPad(names)}
-    ${tagEditor(names)}`;
+    ${editor}
+    ${groups.trim() ? `<div class="codes">${groups}</div>` : empty}
+    ${selectedShot() ? '' : tagEditor(names)}`;
+  renderShotBar(names, shown.has('shot'));
 }
+// Gewählter Tag, wenn er ein Torschuss ist: dann steht sein Nachtrag in der Schuss-Leiste
+const selectedShot = () => { const t = ui.tagId && findTag(ui.tagId); return t && isShot(t) ? t : null; };
 
-// ===== Schuss-Modul: Feld in der Tag-Leiste =====
-// Zeigt das Spielfeld so, wie die Kamera es im Abschnitt zeigt. Ein Tipp legt einen Torschuss an
+// ===== Schuss-Modul: Schuss-Leiste direkt unter dem Video =====
+// Schüsse sind der häufigste Tag, deshalb liegen Feld, Ergebnis und Schütze nebeneinander gleich unter dem Video.
+// Das Feld zeigt die Spielfläche so, wie die Kamera sie im Abschnitt zeigt. Ein Tipp legt einen Torschuss an
 // (Team = wer auf dieser Hälfte angreift) bzw. setzt die Position des gewählten Schusses ohne Position.
+// Tore aus dem Saisonmanager ohne Torschuss: auf einmal als Schüsse anlegen, dann fehlt nur noch der Ort
+function goalShotOffer() {
+  const n = goalsWithoutShot().length;
+  if (!n) return '';
+  return `<p class="note">${n === 1 ? '1 Tor hat' : `${n} Tore haben`} noch keinen Torschuss. <button class="linkbtn" data-goalshots>Als Torschüsse anlegen</button></p>`;
+}
+function renderShotBar(names = teamNames(), visible = panelCodes(ui.tagPanel).includes('shot')) {
+  const bar = document.getElementById('shotbar');
+  if (!bar) return;
+  bar.hidden = !visible; // Torschuss nicht in der eigenen Auswahl: keine Schuss-Leiste
+  bar.innerHTML = visible ? shotPad(names) : '';
+}
 const fmtNum = (v, d = 1) => v.toFixed(d).replace('.', ',');
 const RESULT_TEXT = { goal: 'Tor', on: 'aufs Tor', off: 'daneben', blocked: 'geblockt' };
 function shotPad(names) {
@@ -361,16 +395,17 @@ function shotPad(names) {
   const inner = marks.filter(m => !m.isSel).map(m => m.html).join('') + marks.filter(m => m.isSel).map(m => m.html).join('');
   // Beschriftung am Tor: welches Team auf dieses Tor angreift
   const labels = { left: `← ${right ? names.guest : names.home}`, right: `${right ? names.home : names.guest} →` };
-  const hint = sel && isShot(sel)
-    ? (sel.loc ? 'Punkt ziehen verschiebt ihn. Ein Tipp daneben legt einen neuen Schuss an.' : 'Tippe auf den Schussort dieses Schusses.')
-    : 'Tippe auf den Schussort: legt einen Torschuss an der aktuellen Videozeit an.';
+  const shot = sel && isShot(sel) ? sel : null;
+  const hint = shot
+    ? (shot.loc ? 'Punkt ziehen verschiebt ihn, ein Tipp daneben legt einen neuen Schuss an.' : 'Tippe auf den Schussort dieses Schusses.')
+    : 'Tippe beim Schuss auf die Stelle im Feld: Das legt einen Torschuss an der aktuellen Videozeit an, das Team ergibt sich aus der Hälfte. Danach Ergebnis und Schütze.';
+  const dir = `${esc(names.home)} greift im ${esc(periodTitle(p))} nach ${right ? 'rechts' : 'links'} an · <button class="linkbtn" data-shotdir="${p}">Seiten tauschen</button>`;
   return `
     <div class="shotpad">
       <div class="sp-field" id="shotField">${rinkSvg({ inner, labels, cls: 'sp-rink', title: `Spielfeld ${periodTitle(p)}: Schussort antippen` })}</div>
       <div class="sp-side">
-        <p class="sp-title"><strong>Schussort</strong> · ${esc(periodTitle(p))}</p>
-        <p class="note">${esc(hint)} Ergebnis danach mit <kbd>Q</kbd> aufs Tor, <kbd>W</kbd> daneben, <kbd>E</kbd> geblockt, <kbd>R</kbd> Tor.</p>
-        <p class="note">${esc(names.home)} greift hier nach ${right ? 'rechts' : 'links'} an. <button class="linkbtn" data-shotdir="${p}">Seiten tauschen</button></p>
+        ${shot ? tagEditor(names) : `<p class="sp-title"><strong>Torschuss</strong></p><p class="note">${esc(hint)}</p>${goalShotOffer()}`}
+        <p class="note sp-foot">${shot ? `${esc(hint)} ` : ''}Tasten: <kbd>Q</kbd> aufs Tor, <kbd>W</kbd> daneben, <kbd>E</kbd> geblockt, <kbd>R</kbd> Tor. ${dir}</p>
       </div>
     </div>`;
 }
@@ -408,6 +443,13 @@ function tagEditor(names) {
     rows.push(['Position', m
       ? `<span class="te-info">${esc(parts.join(' · '))}</span> <button data-tagact="clearloc">Position löschen</button>`
       : `<span class="te-info">Noch keine – auf das Feld tippen${sit ? ` · ${esc(situationText(sit))}` : ''}</span>`]);
+    // Tor-Schuss: zugehöriges Tor; die Torbeschreibung bleibt am Tor und gilt auch für den Schuss
+    if (tag.outcome === 'goal') {
+      const ev = events().find(e => e.event_id === linkGoals()[tag.id]);
+      rows.push(['Tor', ev
+        ? `<span class="te-info">${esc(`${ev.home_goals}:${ev.guest_goals}`)} · ${esc(periodTitle(Math.floor(ev.period), true))} ${esc(fmtGame(gameSec(ev)))}</span> <button data-tagact="togoal" data-id="${ev.event_id}">Tor beschreiben</button>`
+        : `<span class="te-info">Kein Tor im Saisonmanager innerhalb von ${GOAL_LINK_SEC} s</span>`]);
+    }
   }
   if (def.comment) rows.push(['Kommentar', `<input type="text" data-edit-comment value="${esc(tag.comment)}" placeholder="optional" maxlength="300">`]);
   // Beendete Phase: neu starten, z. B. wenn der Torhüter am Spielende mehrmals raus- und reingeht

@@ -11,6 +11,7 @@ import { fmtGame } from './format.js';
 import { penaltyWindowsByTeam, emptyNetWindows } from './phases.js';
 import { situationAtVideo } from './stats.js';
 import { shotMetrics, toVocabLocation, mirrorShot, binOf, DISTANCE_BINS, ANGLE_BINS } from './shotgeo.js';
+import { addTag } from './tags.js';
 
 // Version des Export-Schemas. Neue Felder erhöhen sie nicht (Leser ignorieren Unbekanntes),
 // nur Änderungen an Bedeutung oder Namen bestehender Felder.
@@ -18,8 +19,12 @@ export const SHOT_SCHEMA_VERSION = 1;
 export const SHOT_RESULTS = ['goal', 'on', 'off', 'blocked'];
 // Höchstens so weit (Videosekunden) liegt ein Schuss mit Ergebnis „Tor“ vom Saisonmanager-Tor entfernt
 export const GOAL_LINK_SEC = 20;
-// Merkmale, die später in tag.attrs dazukommen können; Schlüssel wie Facetten im Open Floorball Vocabulary, wo es sie gibt
-export const FUTURE_ATTRS = ['hand', 'blockers', 'finish', 'origin', 'technique'];
+// Facetten der Torbeschreibung, die den Abschluss selbst beschreiben. Nicht dabei: Spielstärke und Spielkontext
+// (stehen schon als eigene Felder bzw. folgen aus dem Spielstand) und Fehlerursache (gehört zum Gegentor).
+export const SHOT_FACETS = ['origin', 'setpiece', 'turnover', 'turnover_action', 'pass', 'shot', 'finish', 'zone', 'pressure', 'tag'];
+// Merkmale eines Schusses: Schlüssel wie die Facetten im Open Floorball Vocabulary, dazu hand und blockers
+// (gibt es im Vokabular noch nicht). Bei Toren kommen sie aus der Torbeschreibung, sonst aus tag.attrs.
+export const FUTURE_ATTRS = [...SHOT_FACETS, 'hand', 'blockers'];
 
 const other = t => (t === 'home' ? 'guest' : 'home');
 const hasLoc = t => !!t.loc && typeof t.loc.x === 'number' && typeof t.loc.y === 'number';
@@ -92,6 +97,31 @@ export function shotForGoal(e, links = linkGoals()) {
   return tagId ? state.tags.find(t => t.id === tagId) : null;
 }
 
+// Saisonmanager-Tore mit Zeit im Video, zu denen es noch keinen Torschuss gibt
+export function goalsWithoutShot(links = linkGoals()) {
+  return positionableGoals().filter(e => { const v = timeOf(e); return v != null && v >= 0 && !shotForGoal(e, links); });
+}
+// Legt für diese Tore je einen Torschuss mit Ergebnis „Tor“ und dem Torschützen an (Ort fehlt dann noch)
+export function createGoalShots() {
+  return goalsWithoutShot().map(e => {
+    const t = addTag({ code: 'shot', v: timeOf(e), team: e.event_team, outcome: 'goal' });
+    if (e.number != null && e.number !== '') t.players[e.event_team] = Number(e.number);
+    return t;
+  });
+}
+
+// ===== Merkmale aus der Torbeschreibung =====
+// Gespeichert bleibt die Beschreibung einmal am Tor (state.goalDesc); Tor-Schüsse lesen sie nur.
+// Rohfelder kommen als raw_<Name> dazu, die Abschlussposition nicht (die liefert der Schuss selbst).
+export function goalFeatures(eventId) {
+  const d = (state.goalDesc || {})[eventId];
+  if (!d) return {};
+  const out = {};
+  for (const f of SHOT_FACETS) if (d[f] !== undefined && d[f] !== null) out[f] = d[f];
+  for (const [k, v] of Object.entries(d.raw || {})) if (k !== 'shot_location' && v != null && v !== '') out[`raw_${k}`] = v;
+  return out;
+}
+
 // ===== Datensätze =====
 // Spielsituation aus Sicht des Schützen: pp/sh nach den Strafen (wie bei Toren), sonst ea = eigener Torhüter raus
 // (z. B. 6gg5), en = Tor des Gegners leer (z. B. 5gg6), even = gleiche Stärke
@@ -150,9 +180,27 @@ export function shotRecords({ conceptExists = () => true, player = defaultPlayer
       goal_event_id: goal ? goal.event_id : null,
       score_after: goal ? `${goal.home_goals}:${goal.guest_goals}` : null,
       game_time_goal: goal ? fmtGame(gameSec(goal)) : null,
-      features: { ...(t.attrs || {}) }
+      // Bei Toren gilt die Torbeschreibung, eigene Schussmerkmale ergänzen nur, was dort fehlt
+      ...featuresOf(t, goal)
     };
   });
+}
+function featuresOf(t, goal) {
+  const fromGoal = goal ? goalFeatures(goal.event_id) : {};
+  const features = { ...(t.attrs || {}), ...fromGoal };
+  const source = Object.keys(fromGoal).length ? 'goal_description' : Object.keys(t.attrs || {}).length ? 'shot' : null;
+  return { features_source: source, features };
+}
+// Wie oft ist ein Merkmal bei Toren und bei den übrigen Schüssen erfasst? Für ein xG-Modell taugen nur Merkmale,
+// die bei beiden gleich erfasst sind; sonst lernt das Modell „Merkmal vorhanden ⇒ Tor“.
+export function featureCoverage(records) {
+  const goals = records.filter(r => r.is_goal === 1), other = records.filter(r => r.is_goal === 0);
+  const keys = [...new Set(records.flatMap(r => Object.keys(r.features || {})))].sort();
+  const has = (r, k) => (r.features || {})[k] !== undefined;
+  return Object.fromEntries(keys.map(k => {
+    const g = goals.filter(r => has(r, k)).length, o = other.filter(r => has(r, k)).length;
+    return [k, { goals: g, goals_total: goals.length, other: o, other_total: other.length, only_goals: g > 0 && o === 0 }];
+  }));
 }
 function defaultPlayer(team, nr) {
   return { id: null, number: nr, name: null };
@@ -222,7 +270,8 @@ export const SHOT_FIELDS = [
   ['strength_vocab', 'Spielstärke im Vokabular', 'Strength in the vocabulary'],
   ['goal_event_id', 'Tor im Saisonmanager (Ereignis-ID)', 'Goal in Saisonmanager (event ID)'],
   ['score_after', 'Stand nach dem Tor', 'Score after the goal'],
-  ['game_time_goal', 'Spielzeit des Tors laut Saisonmanager', 'Game time of the goal (Saisonmanager)']
+  ['game_time_goal', 'Spielzeit des Tors laut Saisonmanager', 'Game time of the goal (Saisonmanager)'],
+  ['features_source', 'Herkunft der Merkmale: goal_description (Torbeschreibung) oder shot', 'Source of features: goal_description or shot']
 ];
 const CSV_COLUMNS = SHOT_FIELDS.map(([k]) => k);
 
@@ -276,6 +325,7 @@ export function toShotJson(records, { privacy = 'names', vocabulary = null, crea
     privacy, coordinates: COORDINATES,
     fields: Object.fromEntries(SHOT_FIELDS.map(([k, de, en]) => [k, { de, en }])),
     future_features: FUTURE_ATTRS,
+    feature_coverage: featureCoverage(records),
     games: [{ game_id: g.id, video_id: state.videoId || null, home: teamShort('home'), guest: teamShort('guest'), date: g.date || null, league: g.league_name || null }],
     shots: records
   };
@@ -288,6 +338,7 @@ export function toShotCsv(records) {
   const head = [...CSV_COLUMNS, ...feats.map(f => `feature_${f}`)];
   const cell = v => {
     if (v == null) return '';
+    if (Array.isArray(v)) v = v.length ? v.join('|') : 'none'; // Mehrfachantwort, z. B. Zusatzmerkmale; leer = „Keine“
     const s = String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };

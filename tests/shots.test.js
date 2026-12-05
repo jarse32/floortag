@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { addTag, updateTag } from '../web/js/tags.js';
 import { computeStats } from '../web/js/stats.js';
 import { homeAttacksRight, attacksRight, teamForHalf, flipDirection, retargetShot, linkGoals, shotRecords, shotBuckets, goalCoverage,
-  exportShots, toShotCsv, toShotJson, pseudonym, SHOT_SCHEMA_VERSION, strengthConcept, situationText } from '../web/js/shots.js';
+  exportShots, toShotCsv, toShotJson, pseudonym, SHOT_SCHEMA_VERSION, strengthConcept, situationText,
+  goalsWithoutShot, createGoalShots, goalFeatures, featureCoverage } from '../web/js/shots.js';
+import { buildClips } from '../web/js/export.js';
 import { packTag, unpackTag } from '../web/js/share.js';
 import { mergeTagLayer } from '../web/js/merge.js';
 import { setup, miniGame } from './helpers.js';
@@ -207,4 +209,51 @@ test('Teilen-Link und Zusammenführen nehmen Position und Merkmale mit', () => {
   assert.deepEqual(result.tags[0].attrs, { hand: 'forehand', blockers: 2 });
   assert.equal(stats.filled, 1);
   assert.equal(result.tags.length, 1);
+});
+
+test('Tore ohne Torschuss als Schüsse anlegen: mit Torschütze, ohne Penalty- und Eigentore', () => {
+  const g1 = goal('home', 1, '5:00', { number: 7 }), g2 = goal('guest', 1, '8:00', { number: 12 });
+  const pen1 = goal('home', 2, '3:00', { goal_type: 'penalty_shot' });
+  linear([g1, g2, pen1]);
+  shot('home', 1302, 'goal', { x: 5, y: 0 }); // g1 hat schon einen
+  assert.deepEqual(goalsWithoutShot().map(e => e.event_id), [g2.event_id]);
+  const created = createGoalShots();
+  assert.equal(created.length, 1);
+  assert.deepEqual([created[0].v, created[0].team, created[0].outcome, created[0].players.guest, created[0].loc], [1480, 'guest', 'goal', 12, undefined]);
+  assert.deepEqual(goalsWithoutShot(), []);
+  assert.equal(createGoalShots().length, 0); // zweimal ändert nichts
+});
+
+test('Tor-Schüsse übernehmen die Torbeschreibung als Merkmale, mit Hinweis auf die Abdeckung', async () => {
+  const g1 = goal('home', 1, '5:00');
+  const s = linear([g1]);
+  s.goalDesc = { [g1.event_id]: { origin: 'fb:origin.transition', finish: 'fb:finish.one_timer', tag: [], cause: ['fb:cause.none'], raw: { pass_count: 2, shot_location: [30, 10] } } };
+  assert.deepEqual(goalFeatures(g1.event_id), { origin: 'fb:origin.transition', finish: 'fb:finish.one_timer', tag: [], raw_pass_count: 2 });
+  const a = shot('home', 1300, 'goal', { x: 6, y: 0 });
+  a.attrs = { hand: 'forehand', finish: 'fb:finish.rebound' }; // Torbeschreibung geht vor
+  shot('home', 1400, 'off', { x: 9, y: 2 });
+  const recs = await exportShots({ privacy: 'none' });
+  assert.equal(recs[0].features_source, 'goal_description');
+  assert.equal(recs[0].features.finish, 'fb:finish.one_timer');
+  assert.equal(recs[0].features.hand, 'forehand');
+  assert.equal(recs[1].features_source, null);
+  const cov = featureCoverage(recs);
+  assert.deepEqual(cov.origin, { goals: 1, goals_total: 1, other: 0, other_total: 1, only_goals: true });
+  assert.equal(toShotJson(recs).feature_coverage.finish.only_goals, true);
+  const csv = toShotCsv(recs).trim().split('\n');
+  const head = csv[0].split(',');
+  assert.equal(csv[1].split(',')[head.indexOf('feature_tag')], 'none');
+  assert.equal(csv[1].split(',')[head.indexOf('feature_origin')], 'fb:origin.transition');
+});
+
+test('Clip-Export: Distanz und Winkel an Torschuss und Tor', () => {
+  const g1 = goal('home', 1, '5:00');
+  linear([g1]);
+  shot('home', 1300, 'goal', { x: 6, y: 0 });
+  shot('guest', 1400, 'on', { x: 10, y: 0 });
+  const clips = buildClips();
+  const labels = c => Object.fromEntries(c.labels);
+  const goalClip = clips.find(c => c.kind === 'goal'), shotClip = clips.find(c => c.kind === 'tag' && c.side === 'guest');
+  assert.deepEqual([labels(goalClip).Distanz, labels(goalClip).Winkel], ['6,0 m', '15,2°']);
+  assert.deepEqual([labels(shotClip).Distanz, labels(shotClip).Winkel], ['10,0 m', '9,1°']);
 });
