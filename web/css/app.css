@@ -541,6 +541,18 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .pr-draw svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); }
 .sc-stage.drawing .pr-draw { pointer-events: auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sc-stage.drawing .pr-shield, .sc-stage.presenting.drawing .pr-bar, .sc-stage.drawing .pr-pause { display: none; }
+/* Stiftsymbol in Knöpfen */
+.pr-icon svg { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin-right: .35em; }
+/* Stift-Knopf unten rechts: nur mit Finger oder Stift (Klasse touch bzw. Gerät ohne Hover), nicht in der Referentenansicht */
+.pr-pen { display: none; }
+.sc-stage.presenting.touch:not(.remote) .pr-pen { display: grid; }
+@media (hover: none) { .sc-stage.presenting:not(.remote) .pr-pen { display: grid; } }
+.pr-pen { place-items: center; position: absolute; right: 1rem; bottom: 1rem; z-index: 5; width: 52px; height: 52px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .35); background: var(--ovl-bg); color: var(--ovl-ink); opacity: .6; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pr-pen svg { width: 26px; height: 26px; }
+.sc-stage.active .pr-pen, .pr-pen[aria-pressed="true"] { opacity: 1; }
+.pr-pen[aria-pressed="true"] { background: var(--ovl-home); border-color: var(--ovl-home); color: #0E1813; }
+.sc-stage.presenting.yt-controls .pr-pen { display: none; }
 .pr-drawbar[hidden] { display: none; }
 .pr-drawbar:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem .7rem; align-items: center; justify-content: center; position: absolute; left: 50%; top: 1rem; z-index: 4;
   transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .45rem .6rem; border-radius: 8px; background: var(--ovl-bg); color: var(--ovl-ink); }

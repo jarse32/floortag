@@ -781,13 +781,18 @@ function presentAction(a) {
 $('#presentBtn').addEventListener('click', () => enterPresent('here'));
 $('#beamerBtn').addEventListener('click', () => enterPresent('beamer'));
 stage.querySelector('#prBar').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (b) presentAction(b.dataset.pr); });
+$('#prPen').addEventListener('click', () => presentAction('draw'));
 // Klick aufs Video: Pause / weiter (die Klickfläche hält den Fokus auf der Seite, damit die Tasten ankommen).
 // Mit dem Finger: Tippen holt zuerst nur die Leiste, erst ein zweites Tippen hält an bzw. spielt weiter;
 // Wischen nach links zeigt die nächste Szene, nach rechts die vorige.
 const SWIPE_MIN = 50;
 let touchStart = null;
 const shield = $('#prShield');
-shield.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') touchStart = { x: e.clientX, y: e.clientY }; });
+shield.addEventListener('pointerdown', e => {
+  // Apple Pencil aufs Video: Zeichnen beginnt sofort, der erste Strich zählt schon
+  if (e.pointerType === 'pen' && view.present) { touchStart = null; enterDraw(); renderNow(); beginStroke(e); return; }
+  if (e.pointerType !== 'mouse') touchStart = { x: e.clientX, y: e.clientY };
+});
 shield.addEventListener('pointercancel', () => { touchStart = null; });
 shield.addEventListener('pointerup', e => {
   if (!touchStart) return;
@@ -819,11 +824,13 @@ function enterDraw() {
   view.draw = true;
   stage.classList.add('drawing');
   drawBar.hidden = false;
+  $('#prPen').setAttribute('aria-pressed', 'true'); $('#prPen').setAttribute('aria-label', 'Zeichnen beenden');
 }
 function leaveDraw() {
   view.draw = false; draft = null; drawPointer = null;
   stage.classList.remove('drawing');
   drawBar.hidden = true;
+  $('#prPen').setAttribute('aria-pressed', 'false'); $('#prPen').setAttribute('aria-label', 'Zeichnen');
 }
 // Beim Ziehen nur die Zeichnung erneuern, höchstens einmal pro Bild
 function refreshDrawing() {
@@ -910,7 +917,8 @@ function drawKey(e) {
 // Zeiger: Maus, Finger und Stift. Hat das Tablet einmal einen Stift gesehen, malt der Finger nicht mehr
 // (aufgelegte Hand); die Leisten lassen sich weiter mit dem Finger bedienen.
 const toPoint = ev => { const r = drawLayer.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
-drawLayer.addEventListener('pointerdown', e => {
+// Strich beginnen; auch vom Stift auf der Klickfläche aus (die Zeichenfläche übernimmt dann den Zeiger)
+function beginStroke(e) {
   if (!view.draw || drawPointer !== null || e.button > 0) return;
   if (e.pointerType === 'pen') penSeen = true;
   else if (e.pointerType === 'touch' && penSeen) return;
@@ -919,7 +927,8 @@ drawLayer.addEventListener('pointerdown', e => {
   try { drawLayer.setPointerCapture(e.pointerId); } catch (err) { /* ohne Erfassung geht es auch */ }
   draft = startShape({ tool: pres.drawTool, style: pres.drawStyle, color: pres.drawColor }, toPoint(e));
   refreshDrawing();
-});
+}
+drawLayer.addEventListener('pointerdown', beginStroke);
 drawLayer.addEventListener('pointermove', e => {
   if (e.pointerId !== drawPointer || !draft) return;
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
