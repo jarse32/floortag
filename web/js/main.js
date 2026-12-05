@@ -260,6 +260,8 @@ $('#publishPanel').addEventListener('click', async e => {
     } else if (act === 'adopt' && ui.published) {
       adoptPublished(ui.published); ui.publishOffer = false;
       showToast(`Veröffentlichte Version ${ui.published.version} übernommen.`);
+    } else if (act === 'share') {
+      $('#shareBtn').click(); // gleicher Weg wie „Link teilen“ in der Kopfzeile
     } else if (act === 'copykey') {
       await navigator.clipboard.writeText(getToken(state.videoId));
       showToast('Bearbeitungsschlüssel kopiert. Wer ihn hat, kann den veröffentlichten Sync dieses Videos ändern.');

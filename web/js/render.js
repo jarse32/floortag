@@ -595,6 +595,12 @@ function renderPublish() {
       : `<ul class="pub-versions">${list.map(v => `<li>Version ${v.version} · ${esc(dateTime(v.created))} · ${v.periods} Abschnitt(e), ${v.events} Ereignisse
           <button class="btn small ghost" data-pub="loadversion" data-v="${v.version}">Laden</button></li>`).join('')}</ul>`);
   }
+  // Eigene Analyse vorhanden: deutlich sagen, dass sie hier nicht mitgeht, und den Weg dafür zeigen
+  const ownAnalysis = (state.tags || []).length > 0 || Object.keys(state.lineups || {}).length > 0 || Object.keys(state.goalDesc || {}).length > 0;
+  if (ownAnalysis) {
+    parts.push(`<div class="pub-offer">Tags, Aufstellungen und Torbeschreibungen werden nicht veröffentlicht. Zum Weitergeben schickst du den Teilen-Link.
+      <button class="btn small" data-pub="share">Link teilen</button></div>`);
+  }
   parts.push('<p class="note">Veröffentlicht werden nur Drittelgrenzen und Positionen der Saisonmanager-Ereignisse, keine Tags und keine Namen.</p>');
   el.innerHTML = parts.join('');
 }

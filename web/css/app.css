@@ -22,6 +22,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn.small { padding: .2rem .55rem; font-size: .88rem; }
 .btn.quiet { background: transparent; border-color: transparent; color: var(--muted); }
 .btn.quiet:hover { color: var(--danger); }
+/* Gesperrte Knöpfe sehen gesperrt aus (sonst wirkt z. B. „Änderungen veröffentlichen“ klickbar) */
+.btn:disabled, .btn:disabled:hover { opacity: .45; cursor: not-allowed; }
+.btn.ghost:disabled:hover { border-color: var(--line); }
 
 /* Ladebereich */
 .loader { max-width: 48rem; margin: 3rem auto 4rem; padding: 0 1.5rem; }
