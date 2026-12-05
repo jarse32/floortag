@@ -353,6 +353,8 @@ function reshuffle(keepFirst) {
 function render() {
   const list = filtered();
   $('#sceneCount').textContent = view.scenes.length ? `(${list.length})` : '';
+  $('#listHead').hidden = !list.length;
+  $('#listCount').textContent = `${list.length} ${list.length === 1 ? 'Szene' : 'Szenen'}`;
   $('#gameCount').textContent = view.games.length ? `(${view.games.length})` : '';
   document.querySelectorAll('[data-stab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.stab === view.tab)));
   $('#scenesPanel').hidden = view.tab !== 'scenes' || !view.team;

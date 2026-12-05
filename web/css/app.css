@@ -450,6 +450,8 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .sc-chip:disabled { opacity: .45; cursor: default; }
 .sc-clear { justify-self: start; }
 .sc-list { list-style: none; margin: 0; padding: 0; }
+/* Kopf der Szenenliste: Anzahl und „Auswahl teilen“, bleibt beim Scrollen der Liste stehen */
+.sc-listhead { display: flex; align-items: center; justify-content: space-between; gap: .6rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: .35rem 0; border-bottom: 1px solid var(--line); margin-bottom: .3rem; font-weight: 600; }
 .sc-game { padding: .7rem 0 .3rem; font: 700 1.05rem var(--display); }
 .sc-game .score { color: var(--pine); padding-left: .3rem; }
 .sc-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); border-left: 4px solid var(--muted); background: var(--surface); }

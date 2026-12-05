@@ -102,7 +102,6 @@
         <button id="playAllBtn" class="btn">Alle abspielen</button>
         <button id="presentBtn" class="btn ghost" data-kbd="F" title="Szenen in diesem Fenster im Vollbild zeigen (F)">Präsentieren</button>
         <button id="beamerBtn" class="btn ghost" title="Video in einem eigenen Fenster für Beamer oder Fernseher, hier die Referentenansicht">Auf zweitem Bildschirm</button>
-        <button id="shareSelBtn" class="btn ghost" title="Link zu den Szenen dieser Auswahl kopieren, mit Tags und Torbeschreibungen">Auswahl teilen</button>
         <button id="prevBtn" class="btn ghost" data-kbd="P" aria-label="Vorherige Szene" title="Vorherige Szene (P)">‹</button>
         <button id="nextBtn" class="btn ghost" data-kbd="N" aria-label="Nächste Szene" title="Nächste Szene (N)">›</button>
         <button id="loopBtn" class="sc-chip" aria-pressed="false" title="Nach der letzten Szene wieder von vorn beginnen">Dauerschleife</button>
@@ -128,6 +127,11 @@
     <div class="sc-side">
       <div id="playerFilter" class="sc-pfilter"></div>
       <div id="filters" class="sc-filters"></div>
+      <!-- Kopf der Liste: Anzahl und Teilen der Auswahl -->
+      <div id="listHead" class="sc-listhead" hidden>
+        <span id="listCount"></span>
+        <button id="shareSelBtn" class="btn small" title="Link zu den Szenen dieser Auswahl kopieren, mit Tags und Torbeschreibungen">Auswahl teilen</button>
+      </div>
       <ol id="sceneList" class="sc-list"></ol>
     </div>
   </section>
