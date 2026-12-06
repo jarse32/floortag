@@ -1,5 +1,5 @@
 // Erzeugt die App-Icons (Home-Bildschirm, Manifest) ohne Abhängigkeiten: grüne Fläche, weißer Ball wie im Favicon.
-// Aufruf: node scripts/make-icons.js – schreibt nach web/icons/.
+// Aufruf: node scripts/make-icons.js – schreibt nach web/appicons/.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -42,9 +42,9 @@ function png(size, scale) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const dir = new URL('../web/icons/', import.meta.url);
+const dir = new URL('../web/appicons/', import.meta.url);
 mkdirSync(dir, { recursive: true });
 for (const [name, size, scale] of [['apple-touch-icon.png', 180, 1], ['icon-192.png', 192, 1], ['icon-512.png', 512, 1], ['icon-maskable-512.png', 512, 0.8]]) {
   writeFileSync(new URL(name, dir), png(size, scale));
-  console.log(`web/icons/${name}`);
+  console.log(`web/appicons/${name}`);
 }
