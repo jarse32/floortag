@@ -110,6 +110,14 @@ export function playAt(id, t) {
     player.loadVideoById({ videoId: id, startSeconds: seekTarget });
     return;
   }
+  // iOS: noch nie gestartetes Video mit Startzeit laden und abspielen; seek() würde es nur vorbereiten,
+  // und ein playVideo direkt danach geht beim Vorbereiten verloren
+  const st = player.getPlayerState();
+  if (isIOS && currentId && (st === -1 || st === 5)) {
+    seekTarget = Math.max(0, t); seekAt = Date.now();
+    player.loadVideoById({ videoId: currentId, startSeconds: seekTarget });
+    return;
+  }
   seek(t); play();
 }
 export function isPlaying() { return playerReady && player.getPlayerState() === 1; }

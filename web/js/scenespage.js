@@ -33,7 +33,7 @@ const view = {
   player: null, roles: new Set(['goal', 'assist']), // Spielerauswahl: Kennung (player_id) und Rollen
   current: null, playAll: false, pending: null, rate: 1, ppGap: null,
   loop: false, shuffle: false, rank: new Map(), // Dauerschleife, zufällige Reihenfolge (Zufallszahl pro Szene)
-  present: false, stopped: null, black: false, // Präsentieren: aktiv, Szene, an deren Ende angehalten wurde, Bild schwarz
+  present: false, fsLost: false, stopped: null, black: false, // Präsentieren: aktiv, Szene, an deren Ende angehalten wurde, Bild schwarz
   ytControls: false, switching: null, // YouTube-Bedienung freigegeben; Szenenwechsel, bei dem das Bild schwarz bleibt, bis das Video läuft
   remote: false, // Präsentation im Beamer-Fenster, hier die Referentenansicht
   draw: false, // Zeichnen: Video angehalten, Zeiger malt statt zu steuern
@@ -724,7 +724,7 @@ function isInstalledApp() {
 }
 function exitPresent() {
   if (!view.present) return;
-  view.present = false; view.stopped = null; view.black = false; view.ytControls = false;
+  view.present = false; view.fsLost = false; view.stopped = null; view.black = false; view.ytControls = false;
   leaveDraw(); sketch.reset(); endSwitch();
   if (remote) {
     const r = remote, win = r.win;
@@ -743,14 +743,24 @@ function exitPresent() {
 // Vollbild bei Gesten (nach unten ziehen, zusammenkneifen), die beim Zeichnen mit aufgelegter Hand leicht entstehen;
 // dann läuft die Präsentation im Fenster weiter und die Zeichnung bleibt.
 const fsChange = () => {
+  // Wieder im Vollbild (nach restoreFullscreen): die Ersatzlösung im Fenster aufheben
+  if (document.fullscreenElement || document.webkitFullscreenElement) { stage.classList.remove('pseudo-full'); return; }
   if (!view.present || view.remote || document.fullscreenElement || document.webkitFullscreenElement || stage.classList.contains('pseudo-full')) return;
   if (view.draw && (touchUi || penSeen)) {
     stage.classList.add('pseudo-full');
-    showToast('Das Vollbild wurde beendet. Die Präsentation läuft im Fenster weiter.');
+    view.fsLost = true;
+    showToast('Das Vollbild wurde beendet. Die Präsentation läuft im Fenster weiter, „Fertig“ holt das Vollbild zurück.');
     return;
   }
   exitPresent();
 };
+// Nach dem Zeichnen das verlorene Vollbild zurückholen; nur aus einem Tipp oder Klick heraus aufrufen
+function restoreFullscreen() {
+  if (!view.fsLost || !view.present || view.remote) return;
+  view.fsLost = false;
+  const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  if (req) { try { Promise.resolve(req.call(stage)).catch(() => {}); } catch (e) { /* bleibt im Fenster */ } }
+}
 document.addEventListener('fullscreenchange', fsChange);
 document.addEventListener('webkitfullscreenchange', fsChange);
 window.addEventListener('pagehide', () => { if (remote) exitPresent(); });
@@ -778,6 +788,7 @@ function presentAction(a) {
   else if (a === 'toggle') {
     if (view.black) setBlack(false);
     // Weiterspielen beendet das Zeichnen und wischt die Zeichnung weg (außer „Beim Weiterspielen behalten“)
+    if (view.draw) restoreFullscreen();
     leaveDraw();
     if (!out.isPlaying() && !pres.drawKeep) sketch.clear();
     if (i < 0) play(0); else out.togglePlay();
@@ -791,7 +802,7 @@ function presentAction(a) {
   } else if (a === 'keep') { pres.overlayKeep = !pres.overlayKeep; savePresent(); if (!pres.overlayKeep) showOverlayFor(); }
   else if (a === 'players') { pres.players = !pres.players; savePresent(); }
   else if (a === 'yt') view.ytControls = !view.ytControls;
-  else if (a === 'draw') { if (view.draw) leaveDraw(); else enterDraw(); }
+  else if (a === 'draw') { if (view.draw) { leaveDraw(); restoreFullscreen(); } else enterDraw(); }
   else if (a === 'exit') exitPresent();
   renderNow();
 }
@@ -866,7 +877,7 @@ function drawAction(a) {
   else if (a === 'redo') sketch.redo();
   else if (a === 'clear') { if (sketch.shapes.length) { sketch.clear(); showToast('Zeichnung gelöscht. Z holt sie zurück.'); } }
   else if (a === 'keep') { pres.drawKeep = !pres.drawKeep; savePresent(); }
-  else if (a === 'done') leaveDraw();
+  else if (a === 'done') { leaveDraw(); restoreFullscreen(); }
   renderNow();
 }
 const ICONS = {
