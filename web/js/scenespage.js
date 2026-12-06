@@ -694,7 +694,9 @@ function enterPresent(mode = 'here') {
   } else {
     stage.appendChild($('#toast')); // Meldungen sind sonst im Vollbild unsichtbar
     // Ohne Fullscreen-API (iPhone) bleibt es bei der großen Ansicht im Fenster
-    const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    // Als App vom Home-Bildschirm gibt es keine Browserleisten: dort reicht das Fenster, und die Tipp-Warnung
+    // von Safari im Element-Vollbild (Stifttipps sehen für iPadOS wie eine Tastatur aus) bleibt aus
+    const req = isInstalledApp() ? null : (stage.requestFullscreen || stage.webkitRequestFullscreen);
     // Manche Umgebungen lehnen das Vollbild ab, ohne Fehler zu melden: dann füllt die Präsentation das Fenster
     const fallback = () => { if (view.present && !view.remote && !(document.fullscreenElement || document.webkitFullscreenElement)) stage.classList.add('pseudo-full'); };
     if (req) { Promise.resolve(req.call(stage)).catch(fallback); setTimeout(fallback, 600); }
@@ -715,6 +717,9 @@ async function placeOnOtherScreen(win) {
     win.moveTo(other.availLeft, other.availTop);
     win.resizeTo(other.availWidth, other.availHeight);
   } catch (e) { /* nicht erlaubt: Fenster bleibt hier und lässt sich hinüberziehen */ }
+}
+function isInstalledApp() {
+  return navigator.standalone === true || window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 }
 function exitPresent() {
   if (!view.present) return;

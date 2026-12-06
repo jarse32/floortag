@@ -13,6 +13,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
 Options -Indexes
 AddDefaultCharset UTF-8
+AddType application/manifest+json .webmanifest
 
 # Oberfläche bei jedem Aufruf mit dem Server abgleichen (ETag, meist nur 304),
 # damit nach einem Upload kein Browser alte JS- oder CSS-Dateien weiterverwendet
