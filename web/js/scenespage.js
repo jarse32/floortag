@@ -699,8 +699,9 @@ function enterPresent(mode = 'here') {
     const req = isInstalledApp() ? null : (stage.requestFullscreen || stage.webkitRequestFullscreen);
     // Manche Umgebungen lehnen das Vollbild ab, ohne Fehler zu melden: dann füllt die Präsentation das Fenster
     const fallback = () => { if (view.present && !view.remote && !(document.fullscreenElement || document.webkitFullscreenElement)) stage.classList.add('pseudo-full'); };
+    // Ohne Vollbild sofort das Fenster füllen (fallback selbst prüft view.present, das erst unten gesetzt wird)
     if (req) { Promise.resolve(req.call(stage)).catch(fallback); setTimeout(fallback, 600); }
-    else fallback();
+    else stage.classList.add('pseudo-full');
   }
   view.present = true; view.playAll = false;
   const i = list.findIndex(s => sceneKey(s) === view.current);
