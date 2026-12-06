@@ -539,6 +539,7 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .pr-draw { display: none; }
 .sc-stage.presenting .pr-draw { display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .pr-draw svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); }
+.sc-stage.drawing { touch-action: none; } /* auch an der Werkzeugleiste kein Doppeltipp-Zoom */
 .sc-stage.drawing .pr-draw { pointer-events: auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sc-stage.drawing .pr-shield, .sc-stage.presenting.drawing .pr-bar, .sc-stage.drawing .pr-pause { display: none; }
 /* Stiftsymbol in Knöpfen */

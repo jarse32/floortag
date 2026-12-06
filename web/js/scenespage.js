@@ -733,7 +733,18 @@ function exitPresent() {
   else if (document.webkitFullscreenElement === stage) document.webkitExitFullscreen();
   renderNow();
 }
-const fsChange = () => { if (view.present && !view.remote && !(document.fullscreenElement || document.webkitFullscreenElement) && !stage.classList.contains('pseudo-full')) exitPresent(); };
+// Vollbild verlassen beendet die Präsentation. Ausnahme: beim Zeichnen mit Finger oder Stift. iPadOS schließt das
+// Vollbild bei Gesten (nach unten ziehen, zusammenkneifen), die beim Zeichnen mit aufgelegter Hand leicht entstehen;
+// dann läuft die Präsentation im Fenster weiter und die Zeichnung bleibt.
+const fsChange = () => {
+  if (!view.present || view.remote || document.fullscreenElement || document.webkitFullscreenElement || stage.classList.contains('pseudo-full')) return;
+  if (view.draw && (touchUi || penSeen)) {
+    stage.classList.add('pseudo-full');
+    showToast('Das Vollbild wurde beendet. Die Präsentation läuft im Fenster weiter.');
+    return;
+  }
+  exitPresent();
+};
 document.addEventListener('fullscreenchange', fsChange);
 document.addEventListener('webkitfullscreenchange', fsChange);
 window.addEventListener('pagehide', () => { if (remote) exitPresent(); });
@@ -929,6 +940,10 @@ function beginStroke(e) {
   refreshDrawing();
 }
 drawLayer.addEventListener('pointerdown', beginStroke);
+// Touch-Standardverhalten beim Zeichnen unterdrücken, damit Safari keine Gesten erkennt (Zoomen, Vollbild schließen)
+const stopTouch = e => { if (view.draw && e.cancelable) e.preventDefault(); };
+drawLayer.addEventListener('touchstart', stopTouch, { passive: false });
+drawLayer.addEventListener('touchmove', stopTouch, { passive: false });
 drawLayer.addEventListener('pointermove', e => {
   if (e.pointerId !== drawPointer || !draft) return;
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
