@@ -36,7 +36,7 @@ Repo: öffentlich auf GitHub unter `jarse32/floortag`, Branch `main`, Quellcode 
 1. Sync-Prototyp lokal – erledigt, wird getestet.
 2. Kapitelmarken-Export – erledigt, wird getestet.
 3. **In Arbeit:** Prototyp in sinnvolle Dateien aufteilen (erledigt), API-Proxy als PHP (erledigt, lokal getestet), Spiel per ID laden statt per Datei (erledigt). Online unter `https://tag.floorballdashboard.app` seit 17.10.2026.
-4. Backend und gemeinsame Syncs: PocketBase (braucht einen eigenen Server, siehe Hosting), Accounts, ein gemeinsamer Sync pro Video mit Änderungshistorie, Deploy unter `tag.floorballdashboard.app`, geschlossene Beta mit wenigen Vereinen.
+4. Backend und gemeinsame Syncs: PHP mit MariaDB auf All-Inkl (entschieden 08.12.2026, siehe Hosting und „Fahrplan Etappe 4“), Accounts, ein gemeinsamer Sync pro Video mit Änderungshistorie, Deploy unter `tag.floorballdashboard.app`, geschlossene Beta mit wenigen Vereinen.
 5. Analyse-Tags: Code-Panel mit Floorball-Taxonomie und Tastenkürzeln, auch Ereignisse, die nicht im Saisonmanager stehen (z. B. verschossene Penaltys, Save, Block, Konter), dazu Phasen mit Dauer (z. B. Überzahl/Unterzahl), eigene Layer pro Nutzer/Verein, Sichtbarkeit privat/Verein/öffentlich, Export über das bestehende Clip-Modell (Sportscode-XML, CSV, EDL).
 6. Anschauen und Vernetzen: Filter, Playlists über mehrere Spiele (begonnen: Seite „Szenen“), Deeplinks auf Szenen, Button „Szenen ansehen“ in der Floorball-Dashboard-App.
 
@@ -194,8 +194,21 @@ Pro Video gibt es eine Zuordnung Spielzeit → Videozeit, getrennt nach Abschnit
 2. Auswertungsansicht „Statistik“ – erledigt (`web/js/stats.js`, Reiter „Statistik“, „Als Tabelle kopieren“). Je Team und Drittel: Schüsse (aufs Tor/daneben/geblockt/Tore), Saves und Fangquote je Torhüter (Tore ins leere Tor zählen nicht gegen den Torhüter), Bully-Quote (auch mit/ohne Vorteil), Ballgewinne, Penaltys, Überzahl-Effizienz. Pro Drittel und Team ein Haken „Schüsse vollständig erfasst“; ohne ihn zeigt die Statistik „unvollständig“ statt einer Quote.
 3. Aufstellung bei Toren und Plus/Minus – erledigt (`web/js/lineups.js`, Auswahl beim Tor in der Ereignisliste, Tabelle in der Statistik). Schütze und Vorlage sind automatisch auf dem Feld, Torhüter bekommen kein Plus/Minus, Aufstellungen liegen auf der Tag-Ebene. Regel: Tore bei gleicher Stärke und Unterzahltore zählen (+1 für die Feldspieler des erzielenden Teams, −1 für die des Gegners), Überzahltore und Penaltytore nicht, Tore ins leere Tor schon.
 4. **Als Nächstes:** Eigene Codes mit Farbe und Tastenkürzel, später als Katalog pro Verein.
+5. **Torstatistik eines Teams** (vorgemerkt 08.12.2026): Reiter „Torstatistik“ auf der Szenen-Seite neben „Szenen“ und „Spiele“. Pro Frage der Torbeschreibung (Spielstärke, Spielkontext, Entstehung, Standard, Ballgewinn, Vorlage, Schusstechnik, Abschluss, Zone, Zusatzmerkmale, Fehlerursache) Tore und Gegentore nebeneinander mit Anzahl und Anteil, Unterbegriffe aufklappbar, Abdeckung je Frage („beschrieben 14 von 20“). Klick auf eine Zahl filtert die Szenen (wie `&tb=`), die Spielerauswahl gilt mit. Grundlage: `vocabOf`/`countVocab` in `scenes.js`, Zähllogik ohne DOM in einem eigenen Modul (z. B. `js/goalstats.js`) mit Tests. Datenlage: Spielstärke, Spielkontext, leeres Tor/6. Feldspieler und Penaltytor sind für jeden Sync abgeleitet, alles andere gibt es nur aus eigenen Ständen bzw. Teilen-Links (veröffentlichte Syncs tragen keine Torbeschreibungen).
+6. **Ligavergleich der Tore** (danach, sinnvoll erst mit Etappe 4): Tabelle aller Teams einer Liga für eine gewählte Frage, z. B. Entstehung erzielter und kassierter Tore je Team, mit Abdeckung pro Team. Braucht alle Spiele der Liga statt nur die eines Teams und nutzt die Zähllogik aus Punkt 5. Aussagekräftig erst, wenn viele Spiele beschrieben sind, also mit gemeinsamen Analyse-Ebenen.
 
 Grundsatz: Standards aus dem Eishockey übernehmen, wo nichts Floorball-Eigenes dagegen spricht.
+
+## Fahrplan Etappe 4 (grob, Stand 08.12.2026)
+
+Backend: PHP mit MariaDB auf All-Inkl, kein eigener Server (Begründung siehe Hosting). Die Schnittstelle zwischen Frontend und Backend sauber getrennt halten, damit ein späterer Umzug (z. B. auf einen VPS) nur das Backend betrifft.
+
+1. **Grundlage:** MariaDB-Datenbank im All-Inkl-KAS anlegen, Zugangsdaten nur in `web/api/config.php` (gitignored, wie der API-Key) bzw. Umgebungsvariablen, nie im Repo. Zugriff über PDO in einer gemeinsamen PHP-Datei, Schema mit nummerierten Migrationen. SQL möglichst portabel halten: Die Tests laufen ohne Abhängigkeiten gegen SQLite im Speicher (wie bisher mit Fake-Saisonmanager), vor dem Deploy einmal gegen eine lokale MariaDB.
+2. **Veröffentlichte Syncs umziehen:** `sync.php` von Dateien auf MariaDB (Versionen, Vorschläge, `index.json` als Abfrage); Schnittstelle zum Frontend bleibt gleich, Bearbeitungsschlüssel gelten weiter. Einmaliges Übernahmeskript für die vorhandenen Dateien.
+3. **Accounts:** Anmeldung per Link in der E-Mail (kein Passwort), gespeichert nur die E-Mail-Adresse; Session-Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), Schreibbudget wie bisher. Löschen des Accounts samt Daten von Anfang an.
+4. **Vereine:** Verein anlegen, Einladungslink, Rollen Mitglied und Trainer. Bearbeitungsschlüssel eines Videos lassen sich einem Account oder Verein zuordnen.
+5. **Tags auf dem Server:** Analyse-Ebene pro Nutzer bzw. Verein, Sichtbarkeit privat/Verein (öffentlich später). Abgleich mit dem `localStorage`-Stand nach den Regeln aus `merge.js`; der Browser-Stand bleibt nutzbar ohne Account.
+6. **Geschlossene Beta** mit wenigen Vereinen; vorher Datenschutzerklärung um FloorTag ergänzen (Accounts, E-Mail, YouTube, Proxy, `localStorage`).
 
 ## Zusammenarbeit (ab Etappe 4)
 
@@ -229,10 +242,10 @@ floortag/
 ## Hosting
 
 - `floorballdashboard.app` liegt bei **All-Inkl** (Shared Hosting, PHP und Apache, Deploy per FTP), nicht auf einem VPS. Dauerhaft laufende Prozesse (Node, Python-Dienste, PocketBase) sind dort nicht möglich.
+- **Backend für Etappe 4 (entschieden 08.12.2026):** PHP mit MariaDB auf All-Inkl (die Datenbanken dort sind MariaDB). Gründe: kein zusätzlicher Betrieb (Updates, Backups, TLS), keine Zusatzkosten, Datenschutz beim selben Hoster wie das Dashboard schon geklärt, Echtzeit wird nicht gebraucht, Versionen und Vorschläge gibt es schon in `sync.php`. MariaDB statt SQLite, weil All-Inkl sie verwaltet und sichert und SQLite-Dateisperren auf Shared Hosting unzuverlässig sein können. Ein VPS erst, falls Echtzeit oder viele Vereine dazukommen. Verworfen: VPS mit PocketBase (Betriebsaufwand), gehostetes PocketBase (Standort und Auftragsverarbeitung unklar, Abhängigkeit vom Anbieter).
 - Der FloorTag-Proxy ist deshalb PHP, nach dem Muster von `FloorballDashboard-iOS/server/saisonmanager/saisonmanager-proxy.php`, aber eigenständig: eigener Dateicache, kein CORS, globales Abrufbudget statt IP-Sperren (keine personenbezogenen Daten).
 - Die Subdomain `tag.floorballdashboard.app` zeigt auf den Inhalt von `web/`. Kein Ordner namens `icons/` in `web/`: Apache leitet `/icons/` auf All-Inkl serverweit auf seine eigenen Verzeichnis-Symbole um (deshalb `appicons/`). Deploy-Schritte stehen in der README.
 
 ## Offene Fragen
 
 - Pausenlänge pro Liga: liefert der Saisonmanager nicht (Drittellänge kommt inzwischen aus den Ligadaten). Spiele mit zwei Halbzeiten (`periods: 2`) sind noch nicht abgebildet.
-- Server für Etappe 4: PocketBase läuft nicht auf All-Inkl. Optionen: kleiner VPS in der EU (z. B. Hetzner), gehostetes PocketBase oder ein PHP- und MySQL-Backend auf All-Inkl.
