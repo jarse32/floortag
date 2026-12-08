@@ -66,5 +66,37 @@ function ft_migrations(): array {
                 PRIMARY KEY (bucket, win)
             ){table}'));
         },
+
+        // 3: Accounts mit Anmeldung per Link in der E-Mail. Gespeichert wird nur die E-Mail-Adresse (klein geschrieben);
+        // Einmal-Codes und Sessions nur als SHA-256-Hash.
+        3 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE users (
+                id {id},
+                email VARCHAR(254){bin} NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                last_login VARCHAR(20) NOT NULL
+            ){table}'));
+            $db->exec('CREATE UNIQUE INDEX users_email ON users (email)');
+            $db->exec('CREATE INDEX users_last_login ON users (last_login)');
+
+            $db->exec(ft_ddl($db, 'CREATE TABLE login_codes (
+                code_hash CHAR(64){bin} NOT NULL PRIMARY KEY,
+                email VARCHAR(254){bin} NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                expires VARCHAR(20) NOT NULL
+            ){table}'));
+            $db->exec('CREATE INDEX login_codes_expires ON login_codes (expires)');
+
+            $db->exec(ft_ddl($db, 'CREATE TABLE sessions (
+                token_hash CHAR(64){bin} NOT NULL PRIMARY KEY,
+                user_id {ref} NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                expires VARCHAR(20) NOT NULL,
+                last_seen VARCHAR(20) NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX sessions_user ON sessions (user_id)');
+            $db->exec('CREATE INDEX sessions_expires ON sessions (expires)');
+        },
     ];
 }

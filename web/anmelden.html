@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FloorTag · Anmelden</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="appicons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FloorTag">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231D6A4B'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/login.js"></script>
+</head>
+<body data-page="login">
+
+<header class="topbar">
+  <a class="brand brand-link" href="./">FloorTag</a>
+  <span class="matchline"><span class="teams">Anmelden</span></span>
+  <div class="header-actions">
+    <a class="btn ghost" href="uebersicht.html">Übersicht</a>
+    <a class="btn" href="./">Spiel laden</a>
+  </div>
+</header>
+
+<main class="login-page">
+  <section class="login-card" aria-live="polite">
+    <!-- Wird von js/login.js je nach Zustand gefüllt: Adresse eingeben, Mail unterwegs, Link einlösen, angemeldet -->
+    <div id="loginBody"><p class="note">Wird geladen …</p></div>
+  </section>
+
+  <section class="login-info">
+    <h2>Wofür ein Account?</h2>
+    <p>Mit einem Account kommen als Nächstes Vereine dazu und Tags, die nicht nur in einem Browser liegen. Gerade ist das noch im Aufbau. Ohne Account funktioniert FloorTag weiter wie bisher.</p>
+    <h2>Was wird gespeichert?</h2>
+    <ul>
+      <li>Nur deine E-Mail-Adresse, dazu wann du dich angelegt und zuletzt angemeldet hast. Kein Passwort, kein Name.</li>
+      <li>Die Anmeldung merkt sich dieser Browser 90 Tage lang in einem Cookie, das nur dafür da ist.</li>
+      <li>Du kannst deinen Account jederzeit selbst löschen. Accounts, die ein Jahr nicht benutzt wurden, löschen wir automatisch.</li>
+    </ul>
+    <p class="note">Mehr in der <a href="https://floorballdashboard.app/datenschutz/#floortag" target="_blank" rel="noopener">Datenschutzerklärung</a>.</p>
+  </section>
+</main>
+
+<footer class="source">
+  Daten: Saisonmanager / Floorball Deutschland ·
+  <a href="https://floorballdashboard.app/impressum/" target="_blank" rel="noopener">Impressum</a> ·
+  <a href="https://floorballdashboard.app/datenschutz/#floortag" target="_blank" rel="noopener">Datenschutz</a>
+</footer>
+</body>
+</html>

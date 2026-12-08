@@ -8,6 +8,8 @@
  */
 
 require __DIR__ . '/../web/api/lib/syncs.php';
+require __DIR__ . '/../web/api/lib/auth.php';
+require __DIR__ . '/../web/api/lib/mail.php';
 
 $fails = 0;
 function check(string $name, bool $ok, string $detail = ''): void {
@@ -110,6 +112,65 @@ try {
     $hits = 0; for ($i = 0; $i < 5; $i++) $hits += ft_take_budget($db, 'test', 3) ? 1 : 0;
     check('Budget lässt genau das Limit durch', $hits === 3);
     check('Anderer Zweck hat eigenes Budget', ft_take_budget($db, 'anderes', 3));
+
+    // ===== Accounts (lib/auth.php) =====
+    check('Adressen: klein, getrimmt, ungültige abgelehnt', ft_normalize_email(' A.B@Example.ORG ') === 'a.b@example.org'
+        && ft_normalize_email('kein-at') === null && ft_normalize_email("a@b.de\r\nBcc: x@y.de") === null);
+    $sentMails = [];
+    $send = function ($to, $subject, $text) use (&$sentMails) { $sentMails[] = [$to, $subject, $text]; };
+    check('Anmeldelink anfordern', ft_login_request($db, 'Spieler@Example.org', $send, 'https://tag.example/') === 'sent'
+        && $sentMails[0][0] === 'spieler@example.org' && str_contains($sentMails[0][2], 'https://tag.example/anmelden.html#code='));
+    preg_match('/#code=([\w-]+)/', $sentMails[0][2], $m);
+    $r = ft_login_verify($db, $m[1]);
+    check('Code einlösen legt Account an', $r && $r['user']['email'] === 'spieler@example.org' && strlen($r['token']) === 43);
+    check('Code nur einmal', ft_login_verify($db, $m[1]) === null && ft_login_verify($db, '') === null && ft_login_verify($db, 'falsch') === null);
+    check('Session findet den Account', ft_session_user($db, $r['token'])['email'] === 'spieler@example.org' && ft_session_user($db, 'falsch') === null);
+    // Abgelaufener Code
+    ft_login_request($db, 'spieler@example.org', $send, 'https://tag.example');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $m2);
+    $db->prepare('UPDATE login_codes SET expires = ? WHERE code_hash = ?')->execute([ft_iso(time() - 1), hash('sha256', $m2[1])]);
+    check('Abgelaufener Code gilt nicht', ft_login_verify($db, $m2[1]) === null);
+    // Gleiche Adresse meldet sich erneut an: derselbe Account, zweite Session
+    ft_login_request($db, 'spieler@example.org', $send, 'https://tag.example');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $m3);
+    check('Viertes Anfordern in der Stunde wird still begrenzt', ft_login_request($db, 'spieler@example.org', $send, 'x') === 'limited' && count($sentMails) === 3);
+    $r2 = ft_login_verify($db, $m3[1]);
+    check('Zweite Anmeldung: gleicher Account', $r2['user']['id'] === $r['user']['id'] && (int) $db->query('SELECT COUNT(*) FROM sessions')->fetchColumn() === 2);
+    // Verlängerung: last_seen älter als ein Tag
+    $db->prepare('UPDATE sessions SET last_seen = ?, expires = ? WHERE token_hash = ?')->execute([ft_iso(time() - 2 * 86400), ft_iso(time() + 3600), hash('sha256', $r['token'])]);
+    ft_session_user($db, $r['token'], $renewed);
+    $exp = $db->query("SELECT expires FROM sessions WHERE token_hash = '" . hash('sha256', $r['token']) . "'")->fetchColumn();
+    check('Genutzte Session verlängert sich', $renewed > time() + 89 * 86400 && $exp > ft_iso(time() + 89 * 86400));
+    $db->prepare('UPDATE sessions SET expires = ? WHERE token_hash = ?')->execute([ft_iso(time() - 1), hash('sha256', $r2['token'])]);
+    check('Abgelaufene Session gilt nicht', ft_session_user($db, $r2['token']) === null);
+    ft_logout($db, $r['token']);
+    check('Abmelden beendet die Session', ft_session_user($db, $r['token']) === null);
+    // Mail scheitert: Code wird wieder entfernt
+    $before = (int) $db->query('SELECT COUNT(*) FROM login_codes')->fetchColumn();
+    try { ft_login_request($db, 'neu@example.org', function () { throw new FtMailError('x'); }, 'x'); check('Fehler beim Versand kommt an', false); }
+    catch (FtMailError $e) { check('Fehler beim Versand: kein Code bleibt liegen', (int) $db->query('SELECT COUNT(*) FROM login_codes')->fetchColumn() === $before); }
+    // Aufräumen: ein Jahr ungenutzt
+    ft_login_request($db, 'alt@example.org', $send, 'x');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $m4);
+    $old = ft_login_verify($db, $m4[1]);
+    $db->prepare('UPDATE users SET last_login = ? WHERE id = ?')->execute([ft_iso(time() - 366 * 86400), $old['user']['id']]);
+    ft_auth_cleanup($db);
+    check('Aufräumen: ungenutzter Account samt Session weg, aktiver bleibt',
+        ft_user_by_email($db, 'alt@example.org') === null && ft_session_user($db, $old['token']) === null && ft_user_by_email($db, 'spieler@example.org') !== null
+        && (int) $db->query('SELECT COUNT(*) FROM login_codes WHERE expires <= ' . $db->quote(ft_iso(time())))->fetchColumn() === 0);
+    ft_auth_cleanup($db, time() + 7200);
+    check('Aufräumen: alte Mail-Budgets (Hashes der Adressen) weg', (int) $db->query("SELECT COUNT(*) FROM rate_limits WHERE bucket LIKE 'login:%'")->fetchColumn() === 0);
+    $u = ft_user_by_email($db, 'spieler@example.org');
+    ft_delete_user($db, $u['id']);
+    check('Account löschen', ft_user_by_email($db, 'spieler@example.org') === null && (int) $db->query('SELECT COUNT(*) FROM sessions WHERE user_id = ' . (int) $u['id'])->fetchColumn() === 0);
+
+    // ===== Mail (lib/mail.php) =====
+    $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);
+    [$head, $mbody] = explode("\r\n\r\n", $msg, 2);
+    check('Mail: Kopfzeilen mit CRLF, Betreff kodiert, Text als Base64', str_contains($head, "Subject: =?UTF-8?B?" . base64_encode('Anmelden bei FloorTag') . "?=")
+        && str_contains($head, 'Content-Transfer-Encoding: base64') && !preg_match("/[^\r]\n/", $msg)
+        && base64_decode(str_replace("\r\n", '', $mbody)) === "Zeile 1\r\n.Punkt\r\nÄ");
+    check('Mail: Zeilenumbrüche im Betreff werden entfernt', !str_contains(ft_mail_message('a@b.de', 'c@d.de', "x\r\nBcc: e@f.de", 't'), "\r\nBcc:"));
 } finally {
     if ($tmp) { @unlink($tmp); @unlink(substr($tmp, 0, -7)); }
 }

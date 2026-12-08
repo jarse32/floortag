@@ -734,3 +734,26 @@ table.stats.shotq td { white-space: nowrap; }
 .panel-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .6rem; padding: .5rem; border: 1px dashed var(--line); border-radius: 6px; font-size: .88rem; }
 .panel-edit .lbl { color: var(--muted); margin-right: .2rem; }
 .chip.wide { padding: .2rem .55rem; }
+
+/* ===== Account und Anmelden (Etappe 4) ===== */
+main.login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; max-width: 960px; margin: 0 auto; padding: 1.5rem; align-items: start; }
+@media (max-width: 760px) { main.login-page { grid-template-columns: 1fr; padding: 1rem; } }
+.login-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.4rem; }
+.login-card h1 { font: 700 1.7rem var(--display); margin: 0 0 .5rem; }
+.login-card p { margin: .4rem 0; }
+.login-form { display: grid; gap: .45rem; margin: .9rem 0 .3rem; }
+.login-form label { font-weight: 600; font-size: .92rem; }
+.login-form input { font: inherit; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.login-form input:focus { outline: 2px solid var(--pine); outline-offset: 1px; }
+.login-form .btn { justify-self: start; margin-top: .3rem; }
+.login-info h2 { font: 700 1.15rem var(--display); margin: .2rem 0 .3rem; }
+.login-info h2 + p, .login-info ul { margin: 0 0 1rem; }
+.login-info ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
+.acc-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: .9rem 0 .2rem; }
+.btn.acc-danger { color: var(--danger); }
+.btn.acc-danger:hover { border-color: var(--danger); }
+.btn.acc-danger-solid { background: var(--danger); border-color: var(--danger); color: var(--on-badge); }
+.acc-btn { align-self: center; }
+.acc-dialog { width: min(30rem, calc(100vw - 2rem)); }
+.acc-body { margin-top: .5rem; }
+[data-account] { display: contents; }

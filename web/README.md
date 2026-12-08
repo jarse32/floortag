@@ -10,7 +10,11 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `uebersicht.html` – Übersicht: deine Spiele nach Stufen und Liga-Spielpläne
 - `api/game.php` – Proxy zum Saisonmanager mit Dateicache (`api/cache/`), Key aus `SM_KEY` oder `api/config.php`
 - `api/league.php` – Proxy für den Spielplan einer Liga (kompakt, Cache 1 Stunde)
-- `api/sync.php` – veröffentlichte Syncs pro Video mit Versionen und Bearbeitungsschlüssel (`api/data/`, gesperrt)
+- `anmelden.html` – Anmelden per Link in der E-Mail, Account ansehen und löschen (`js/login.js`)
+- `api/sync.php` – veröffentlichte Syncs pro Video mit Versionen, Vorschlägen und Bearbeitungsschlüssel (Datenbank)
+- `api/auth.php` – Accounts: Link anfordern, Code einlösen, Session-Cookie, Abmelden, Löschen
+- `api/status.php` – Zustand von Datenbank und Schema (nach jedem Deploy aufrufen)
+- `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
 - `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.3.1`
 - `css/fonts.css`, `fonts/` – selbst gehostete Schriften Barlow und Barlow Condensed (OFL 1.1)
 - `css/tokens.css` – Farb- und Schrift-Tokens für Hell- und Dunkelmodus
@@ -24,6 +28,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `js/storage.js` – localStorage und Sync-Datei
 - `js/tags.js` – eigene Tags: Standard-Katalog, Bearbeiten, Penaltyschießen (siehe docs/tag-standard.md)
 - `js/help.js` – Anleitung je Modus (Texte, einmalig automatisch)
+- `js/account.js` – Account: Abfrage und Aktionen über `api/auth.php`, Knopf „Account“ in den Kopfzeilen (`[data-account]`, nur angemeldet)
 - `js/overview.js` – Übersichtsseite
 - `js/schedule.js` – Spielplan nach Spieltagen (Gruppieren, Startspieltag)
 - `js/progress.js` – Fortschritt eines Spiels in Stufen (für die Übersicht)

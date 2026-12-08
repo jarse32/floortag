@@ -4,8 +4,22 @@
     {
       "name": "floortag",
       "runtimeExecutable": "php",
-      "runtimeArgs": ["-S", "localhost:8001", "-t", "web"],
+      "runtimeArgs": [
+        "-S",
+        "localhost:8001",
+        "-t",
+        "web"
+      ],
       "port": 8001
+    },
+    {
+      "name": "floortag-konto",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "FT_DB_DSN=\"sqlite:$PWD/web/api/data/lokal.sqlite\" FT_SMTP_HOST=127.0.0.1 FT_SMTP_PORT=18793 FT_SMTP_SECURE=none FT_MAIL_FROM=noreply@example.org FT_BASE_URL=http://localhost:8002 exec php -S localhost:8002 -t web"
+      ],
+      "port": 8002
     }
   ]
 }

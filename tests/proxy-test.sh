@@ -12,10 +12,15 @@ BACKUP="$TMP/cache-backup"; mkdir -p "$BACKUP"
 # Vorhandenen Cache sichern, Test startet leer
 find "$CACHE" -maxdepth 1 -name '*.json' -exec mv {} "$BACKUP/" \;
 
+SMTP=18792; MAILS="$TMP/mails"; mkdir -p "$MAILS"
 HITS_FILE="$HITS" php -S 127.0.0.1:$UP tests/fake-upstream.php >/dev/null 2>&1 & UPID=$!; disown
-SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FT_DB_DSN="sqlite:$TMP/floortag.sqlite" php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
+php tests/fake-smtp.php $SMTP "$MAILS" >/dev/null 2>&1 & SMTPID=$!; disown
+SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FT_DB_DSN="sqlite:$TMP/floortag.sqlite" \
+  FT_SMTP_HOST=127.0.0.1 FT_SMTP_PORT=$SMTP FT_SMTP_SECURE=none FT_SMTP_USER=test-user FT_SMTP_PASS=test-pass \
+  FT_MAIL_FROM=noreply@example.org FT_BASE_URL="http://127.0.0.1:$PX" \
+  php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
 cleanup() {
-  kill $UPID $PXPID 2>/dev/null
+  kill $UPID $PXPID $SMTPID 2>/dev/null
   rm -f "$CACHE"/*.json "$CACHE"/*.tmp
   find "$BACKUP" -name '*.json' -exec mv {} "$CACHE/" \;
   rm -rf "$TMP"
@@ -170,6 +175,60 @@ echo "{\"minute\": $(( $(date +%s) / 60 )), \"count\": 999}" > "$CACHE/budget.js
 check "Status: Datenbank erreichbar" 200 - "/api/status.php"
 json "d == {'ok': True, 'database': 'ok', 'schema': d['schema']} and d['schema'] >= 1" | grep -q True && echo "ok    Status mit Schema-Stand, ohne Details" || { echo "FEHLER Status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
 check "Status ein zweites Mal"       200 - "/api/status.php"
+
+# ===== Anmeldung per Link in der E-Mail (Fake-SMTP) =====
+JAR="$TMP/cookies"
+# auth <Name> <erwarteter Status> <JSON> [Content-Type]
+auth() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -D "$TMP/h" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: ${4:-application/json}" --data-binary "$3" "http://127.0.0.1:$PX/api/auth.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+me() { curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" "http://127.0.0.1:$PX/api/auth.php"; json "(d['user'] or {}).get('email')"; }
+mails() { ls "$MAILS"/*.eml 2>/dev/null | wc -l | tr -d ' '; }
+# Link aus der n-ten Mail: gibt den Code aus und prüft Kopfzeilen und Text
+mailcode() { python3 -I - "$MAILS/$1.eml" "$MAILS/$1.auth" "$2" <<'PY'
+import sys, email, re
+from email.header import decode_header
+m = email.message_from_bytes(open(sys.argv[1], 'rb').read())
+subj = ''.join(t.decode(c or 'ascii') if isinstance(t, bytes) else t for t, c in decode_header(m['Subject']))
+body = m.get_payload(decode=True).decode('utf-8')
+assert subj == 'Anmelden bei FloorTag', subj
+assert m['To'] == '<%s>' % sys.argv[3] and 'noreply@example.org' in m['From'], (m['To'], m['From'])
+assert open(sys.argv[2]).read() == 'test-user\ntest-pass'
+assert '„Jetzt anmelden“' in body
+code = re.search(r'/anmelden\.html#code=([\w-]+)', body).group(1)
+assert len(code) == 32, code
+print(code)
+PY
+}
+
+[[ $(me) == None ]] && echo "ok    Ohne Cookie nicht angemeldet" || { echo "FEHLER angemeldet ohne Cookie"; FAILS=$((FAILS+1)); }
+auth "Anmeldung: nur JSON"                415 '{"action":"request","email":"test@example.org"}' "text/plain"
+auth "Anmeldung: ungültige Adresse"        400 '{"action":"request","email":"kein-at"}'
+auth "Anmeldung: Link anfordern"           200 '{"action":"request","email":" Test@Example.org "}'
+CODE=$(mailcode 1 test@example.org) && echo "ok    Mail mit Link, Betreff, Absender und SMTP-Anmeldung" || { echo "FEHLER Mail"; FAILS=$((FAILS+1)); }
+grep -aq "$CODE" "$TMP"/floortag.sqlite* && { echo "FEHLER Code im Klartext gespeichert"; FAILS=$((FAILS+1)); } || echo "ok    Code nicht im Klartext gespeichert"
+auth "Anmeldung: Code einlösen"            200 "{\"action\":\"verify\",\"code\":\"$CODE\"}"
+grep -i '^set-cookie: ft_session=' "$TMP/h" | grep -qi 'httponly' && grep -i '^set-cookie: ft_session=' "$TMP/h" | grep -qi 'samesite=lax' \
+  && echo "ok    Session-Cookie HttpOnly und SameSite=Lax" || { echo "FEHLER Cookie $(grep -i set-cookie "$TMP/h")"; FAILS=$((FAILS+1)); }
+[[ $(me) == test@example.org ]] && echo "ok    Angemeldet, Adresse klein geschrieben" || { echo "FEHLER nicht angemeldet $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+auth "Anmeldung: Code ein zweites Mal"     400 "{\"action\":\"verify\",\"code\":\"$CODE\"}"
+auth "Anmeldung: zweite Mail"              200 '{"action":"request","email":"test@example.org"}'
+auth "Anmeldung: dritte Mail"              200 '{"action":"request","email":"test@example.org"}'
+auth "Anmeldung: vierte Mail sieht gleich aus" 200 '{"action":"request","email":"test@example.org"}'
+[[ $(mails) == 3 ]] && echo "ok    Höchstens drei Mails pro Adresse und Stunde" || { echo "FEHLER $(mails) Mails"; FAILS=$((FAILS+1)); }
+auth "Anmeldung: Mailserver lehnt ab"      502 '{"action":"request","email":"fehler@example.org"}'
+auth "Abmelden"                            200 '{"action":"logout"}'
+[[ $(me) == None ]] && echo "ok    Nach dem Abmelden nicht mehr angemeldet" || { echo "FEHLER noch angemeldet"; FAILS=$((FAILS+1)); }
+auth "Löschen ohne Anmeldung"              401 '{"action":"delete"}'
+auth "Zweiter Account: Link anfordern"     200 '{"action":"request","email":"zwei@example.org"}'
+CODE2=$(mailcode 4 zwei@example.org)
+auth "Zweiter Account: anmelden"           200 "{\"action\":\"verify\",\"code\":\"$CODE2\"}"
+auth "Account löschen"                     200 '{"action":"delete"}'
+[[ $(me) == None ]] && echo "ok    Nach dem Löschen nicht mehr angemeldet" || { echo "FEHLER nach Löschen angemeldet"; FAILS=$((FAILS+1)); }
+[[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(c.execute(\"select count(*) from users where email='zwei@example.org'\").fetchone()[0], c.execute('select count(*) from users').fetchone()[0])") == "0 1" ]] \
+  && echo "ok    Gelöschter Account ist weg, der andere bleibt" || { echo "FEHLER Account nicht gelöscht"; FAILS=$((FAILS+1)); }
 
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
