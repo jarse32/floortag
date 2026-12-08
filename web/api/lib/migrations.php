@@ -98,5 +98,35 @@ function ft_migrations(): array {
             $db->exec('CREATE INDEX sessions_user ON sessions (user_id)');
             $db->exec('CREATE INDEX sessions_expires ON sessions (expires)');
         },
+
+        // 4: Teams mit Rollen (trainer, member) und Einladungslinks (nur als SHA-256-Hash)
+        4 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE teams (
+                id {id},
+                name VARCHAR(80) NOT NULL,
+                created VARCHAR(20) NOT NULL
+            ){table}'));
+
+            $db->exec(ft_ddl($db, 'CREATE TABLE team_members (
+                team_id {ref} NOT NULL,
+                user_id {ref} NOT NULL,
+                role VARCHAR(10){bin} NOT NULL,
+                joined VARCHAR(20) NOT NULL,
+                PRIMARY KEY (team_id, user_id),
+                FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX team_members_user ON team_members (user_id)');
+
+            $db->exec(ft_ddl($db, 'CREATE TABLE team_invites (
+                code_hash CHAR(64){bin} NOT NULL PRIMARY KEY,
+                team_id {ref} NOT NULL,
+                role VARCHAR(10){bin} NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                expires VARCHAR(20) NOT NULL,
+                FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX team_invites_team ON team_invites (team_id)');
+        },
     ];
 }

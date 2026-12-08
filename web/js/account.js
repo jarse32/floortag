@@ -1,4 +1,4 @@
-// ===== Account (Etappe 4, Schritt 3) =====
+// ===== Account (Etappe 4, Schritte 3 und 4) =====
 // Anmeldung per Link in der E-Mail über api/auth.php. Das Session-Cookie ist HttpOnly, die Seite sieht nur { email, created }.
 // In der Kopfzeile erscheint „Account“ nur für Angemeldete (Platzhalter [data-account]); die E-Mail-Adresse steht
 // bewusst nicht in der Kopfzeile, weil sie sonst beim Präsentieren am Beamer zu sehen wäre.
@@ -67,6 +67,7 @@ export function renderAccountPanel(el, user, { onChange = () => {}, extra = '' }
   const askDelete = () => {
     show(`<p><strong>Account endgültig löschen?</strong></p>
       <p class="note">Deine E-Mail-Adresse und alle Anmeldungen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
+      Du verlässt alle Teams; bist du irgendwo der einzige Trainer, übernimmt das dienstälteste Mitglied, Teams ohne andere Mitglieder werden gelöscht.
       Was in diesem Browser gespeichert ist (Syncs, Tags), bleibt erhalten.</p>
       <div class="acc-actions">
         <button class="btn acc-danger-solid" data-acc="delete">Jetzt löschen</button>
@@ -112,7 +113,7 @@ function accountDialog(user, slot) {
   d.innerHTML = `<div class="help-head"><h2 id="accountTitle">Dein Account</h2><button class="help-close" aria-label="Schließen">✕</button></div><div class="acc-body"></div>`;
   d.querySelector('.help-close').onclick = () => d.close();
   renderAccountPanel(d.querySelector('.acc-body'), user, {
-    extra: '<p class="note">Vereine und Tags auf dem Server kommen als Nächstes. Bis dahin ändert der Account an FloorTag noch nichts.</p>',
+    extra: '<p><a href="team.html">Deine Teams</a> · Teams anlegen, Mitglieder einladen</p><p class="note">Syncs und Tags im Team kommen als Nächstes.</p>',
     onChange: () => { slot.innerHTML = ''; }
   });
   d.showModal();

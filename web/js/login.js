@@ -62,7 +62,8 @@ function redeem(code) {
 function loggedIn(user, fresh = false) {
   const target = takeReturn();
   show(`<h1>${fresh ? 'Du bist angemeldet' : 'Dein Account'}</h1><div id="accPanel"></div>
-    <div class="acc-actions"><a class="btn" href="${esc(target)}">${target === './' ? 'Zur Startseite' : 'Weiter, wo du warst'}</a></div>`);
+    <div class="acc-actions"><a class="btn" href="${esc(target)}">${target === './' ? 'Zur Startseite' : 'Weiter, wo du warst'}</a>
+    <a class="btn ghost" href="team.html">Deine Teams</a></div>`);
   renderAccountPanel(document.getElementById('accPanel'), user, { onChange: () => setTimeout(() => requestForm(), 1500) });
 }
 

@@ -757,3 +757,25 @@ main.login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0,
 .acc-dialog { width: min(30rem, calc(100vw - 2rem)); }
 .acc-body { margin-top: .5rem; }
 [data-account] { display: contents; }
+
+/* ===== Teams (Etappe 4) ===== */
+main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5rem; }
+@media (max-width: 760px) { main.team-page { padding: 1rem; } }
+.team-page h1 { font: 700 1.7rem var(--display); margin: .3rem 0 .8rem; }
+.team-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.3rem; margin: 0 0 1rem; }
+.team-card h2 { font: 700 1.35rem var(--display); margin: 0; }
+.team-card h3 { font: 700 1.05rem var(--display); margin: 1rem 0 .35rem; }
+.team-invite { border-color: var(--pine); }
+.team-head { display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; }
+.team-role { font: 600 .8rem var(--body); padding: .1rem .5rem; border-radius: 999px; background: var(--pine-soft); color: var(--ink); }
+.team-members { border-collapse: collapse; width: 100%; font-size: .92rem; }
+.team-members td { padding: .3rem .5rem .3rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.team-members td:first-child { overflow-wrap: anywhere; }
+.team-members select, .team-row select, .team-row input[type=text] { font: inherit; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.team-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.team-row input[type=text] { flex: 1; min-width: 12rem; }
+.team-link { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+.team-link input { flex: 1; min-width: 14rem; font: .85rem ui-monospace, Menlo, monospace; padding: .35rem .5rem; border: 1px solid var(--pine); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.team-link .note { flex-basis: 100%; margin: 0; }
+.team-invites { margin: .4rem 0; padding-left: 1.2rem; font-size: .92rem; }
+.team-invites li { margin: .15rem 0; }

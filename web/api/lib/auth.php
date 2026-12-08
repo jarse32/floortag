@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/teams.php';
 
 const LOGIN_CODE_SEC = 15 * 60;
 const SESSION_SEC = 90 * 86400;
@@ -114,13 +115,16 @@ function ft_logout(PDO $db, string $token): void {
     $db->prepare('DELETE FROM sessions WHERE token_hash = ?')->execute([hash('sha256', $token)]);
 }
 
-// Account mit allem, was an ihm hängt, sofort löschen (Sessions über ON DELETE CASCADE, offene Codes über die Adresse)
+// Account mit allem, was an ihm hängt, sofort löschen (Sessions, Codes, Mitgliedschaften). Ist er einziger Trainer
+// eines Teams, wird vorher das dienstälteste Mitglied Trainer (ft_team_handover).
 function ft_delete_user(PDO $db, int $userId): void {
     ft_transaction($db, function (PDO $db) use ($userId): void {
         $st = $db->prepare('SELECT email FROM users WHERE id = ?');
         $st->execute([$userId]);
         $email = $st->fetchColumn();
         if ($email !== false) $db->prepare('DELETE FROM login_codes WHERE email = ?')->execute([$email]);
+        ft_team_handover($db, $userId);
+        $db->prepare('DELETE FROM team_members WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
     });

@@ -164,6 +164,61 @@ try {
     ft_delete_user($db, $u['id']);
     check('Account löschen', ft_user_by_email($db, 'spieler@example.org') === null && (int) $db->query('SELECT COUNT(*) FROM sessions WHERE user_id = ' . (int) $u['id'])->fetchColumn() === 0);
 
+    // ===== Teams (lib/teams.php) =====
+    $mk = function (string $email) use ($db): int {
+        $db->prepare('INSERT INTO users (email, created, last_login) VALUES (?, ?, ?)')->execute([$email, ft_now(), ft_now()]);
+        return (int) $db->lastInsertId();
+    };
+    $err = function (callable $f): ?int { try { $f(); return null; } catch (FtTeamError $e) { return $e->status; } };
+    [$tA, $tB, $tC] = [$mk('trainer@example.org'), $mk('mitglied@example.org'), $mk('dritte@example.org')];
+    $team = ft_team_create($db, $tA, "  Herren\t1  ");
+    $mine = ft_teams_of($db, $tA);
+    check('Team anlegen: Name bereinigt, Ersteller ist Trainer', count($mine) === 1 && $mine[0]['name'] === 'Herren 1' && $mine[0]['role'] === 'trainer'
+        && $mine[0]['members'][0]['email'] === 'trainer@example.org' && $mine[0]['members'][0]['me'] === true);
+    check('Teamname leer oder zu lang abgelehnt', $err(fn() => ft_team_create($db, $tA, '   ')) === 400 && $err(fn() => ft_team_create($db, $tA, str_repeat('x', 81))) === 400);
+    $inv = ft_team_invite($db, $tA, $team, 'member');
+    check('Einladung: nur Hash gespeichert, Info ohne Anmeldung', (int) $db->query("SELECT COUNT(*) FROM team_invites WHERE code_hash = " . $db->quote(hash('sha256', $inv['code'])))->fetchColumn() === 1
+        && ft_team_invite_info($db, $inv['code'])['name'] === 'Herren 1' && ft_team_invite_info($db, 'falsch') === null);
+    check('Nur Trainer laden ein', $err(fn() => ft_team_invite($db, $tB, $team, 'member')) === 404);
+    $j = ft_team_join($db, $tB, $inv['code']);
+    check('Beitreten als Mitglied, zweimal ändert nichts', $j['role'] === 'member' && ft_team_join($db, $tB, $inv['code'])['role'] === 'member' && ft_team_count($db, $team) === 2);
+    $theirs = ft_teams_of($db, $tB);
+    check('Mitglieder sehen keine Adressen und Einladungen', !isset($theirs[0]['members']) && !isset($theirs[0]['invites']) && $theirs[0]['members_count'] === 2);
+    check('Mitglieder dürfen nicht verwalten', $err(fn() => ft_team_rename($db, $tB, $team, 'X')) === 403 && $err(fn() => ft_team_set_role($db, $tB, $team, $tB, 'trainer')) === 403
+        && $err(fn() => ft_team_remove($db, $tB, $team, $tA)) === 403 && $err(fn() => ft_team_delete($db, $tB, $team)) === 403);
+    check('Letzter Trainer kann nicht austreten und sich nicht herabstufen', $err(fn() => ft_team_remove($db, $tA, $team, $tA)) === 409
+        && $err(fn() => ft_team_set_role($db, $tA, $team, $tA, 'member')) === 409);
+    $trainerInv = ft_team_invite($db, $tA, $team, 'trainer');
+    check('Trainer-Link macht ein Mitglied zum Trainer', ft_team_join($db, $tB, $trainerInv['code'])['role'] === 'trainer' && ft_team_count($db, $team, 'trainer') === 2);
+    ft_team_set_role($db, $tA, $team, $tB, 'member');
+    check('Rolle ändern', ft_team_role($db, $team, $tB) === 'member');
+    ft_team_revoke($db, $tA, $team, $trainerInv['id']);
+    check('Zurückgezogener Link gilt nicht mehr', ft_team_invite_info($db, $trainerInv['code']) === null && $err(fn() => ft_team_join($db, $tC, $trainerInv['code'])) === 404
+        && count(ft_teams_of($db, $tA)[0]['invites']) === 1);
+    $db->prepare('UPDATE team_invites SET expires = ?')->execute([ft_iso(time() - 1)]);
+    check('Abgelaufener Link gilt nicht mehr', ft_team_invite_info($db, $inv['code']) === null && ft_teams_of($db, $tA)[0]['invites'] === []);
+    for ($i = 0; $i < TEAM_INVITES_MAX; $i++) ft_team_invite($db, $tA, $team, 'member');
+    check('Höchstens ' . TEAM_INVITES_MAX . ' offene Links', $err(fn() => ft_team_invite($db, $tA, $team, 'member')) === 409);
+    ft_team_remove($db, $tB, $team, $tB);
+    check('Mitglied tritt aus', ft_team_role($db, $team, $tB) === null && ft_teams_of($db, $tB) === []);
+    for ($i = 2; $i <= TEAMS_AS_TRAINER_MAX; $i++) ft_team_create($db, $tA, "Team $i");
+    check('Höchstens ' . TEAMS_AS_TRAINER_MAX . ' Teams als Trainer', $err(fn() => ft_team_create($db, $tA, 'Eins zu viel')) === 409);
+    // Übergabe beim Löschen: Team mit Mitgliedern → dienstältestes wird Trainer; Team allein → weg
+    $db->prepare('DELETE FROM team_invites WHERE team_id = ?')->execute([$team]);
+    $code = ft_team_invite($db, $tA, $team, 'member')['code'];
+    ft_team_invite($db, $tA, $team + 1, 'member'); // Link in einem Team, das beim Löschen wegfällt
+    ft_team_join($db, $tC, $code);
+    ft_team_join($db, $tB, $code);
+    $db->prepare('UPDATE team_members SET joined = ? WHERE user_id = ?')->execute(['2026-01-01T00:00:00Z', $tB]);
+    $teamsBefore = (int) $db->query('SELECT COUNT(*) FROM teams')->fetchColumn();
+    ft_delete_user($db, $tA);
+    check('Account löschen: dienstältestes Mitglied wird Trainer', ft_team_role($db, $team, $tB) === 'trainer' && ft_team_role($db, $team, $tC) === 'member' && ft_team_count($db, $team) === 2);
+    check('Account löschen: Teams ohne andere Mitglieder fallen weg', (int) $db->query('SELECT COUNT(*) FROM teams')->fetchColumn() === 1 && $teamsBefore === TEAMS_AS_TRAINER_MAX
+        && (int) $db->query('SELECT COUNT(*) FROM team_invites WHERE team_id <> ' . $team)->fetchColumn() === 0);
+    ft_team_delete($db, $tB, $team);
+    check('Team löschen nimmt Mitglieder und Links mit', (int) $db->query('SELECT COUNT(*) FROM teams')->fetchColumn() === 0
+        && (int) $db->query('SELECT COUNT(*) FROM team_members')->fetchColumn() === 0 && (int) $db->query('SELECT COUNT(*) FROM team_invites')->fetchColumn() === 0);
+
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);
     [$head, $mbody] = explode("\r\n\r\n", $msg, 2);

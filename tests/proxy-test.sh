@@ -230,6 +230,57 @@ auth "Account löschen"                     200 '{"action":"delete"}'
 [[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(c.execute(\"select count(*) from users where email='zwei@example.org'\").fetchone()[0], c.execute('select count(*) from users').fetchone()[0])") == "0 1" ]] \
   && echo "ok    Gelöschter Account ist weg, der andere bleibt" || { echo "FEHLER Account nicht gelöscht"; FAILS=$((FAILS+1)); }
 
+# ===== Teams (zwei Accounts mit eigenen Cookie-Dosen) =====
+# team <Name> <erwarteter Status> <JSON>   (POST mit $JAR)
+team() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: application/json" --data-binary "$3" "http://127.0.0.1:$PX/api/teams.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+tget() { curl -s -b "$JAR" -o "$TMP/body" -w '%{http_code}' "http://127.0.0.1:$PX/api/teams.php${1:-}"; }
+expect() { json "$2" | grep -q True && echo "ok    $1" || { echo "FEHLER $1 $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }; }
+JAR="$TMP/trainer"
+[[ $(tget) == 401 ]] && echo "ok    Teams ohne Anmeldung: 401" || { echo "FEHLER Teams ohne Anmeldung"; FAILS=$((FAILS+1)); }
+auth "Trainer: Link anfordern"             200 '{"action":"request","email":"trainer@example.org"}'
+auth "Trainer: anmelden"                   200 "{\"action\":\"verify\",\"code\":\"$(mailcode 5 trainer@example.org)\"}"
+curl -s -b "$JAR" -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' --data '{"action":"create","name":"X"}' "http://127.0.0.1:$PX/api/teams.php" | grep -q 415 \
+  && echo "ok    Team: Formular statt JSON abgelehnt" || { echo "FEHLER Team ohne JSON"; FAILS=$((FAILS+1)); }
+team "Team anlegen"                        200 '{"action":"create","name":"Herren 1"}'
+TEAM=$(json "d['created']")
+expect "Team mit Trainer und Adresse" "d['teams'][0]['name'] == 'Herren 1' and d['teams'][0]['role'] == 'trainer' and d['teams'][0]['members'][0]['email'] == 'trainer@example.org'"
+team "Einladungslink"                      200 "{\"action\":\"invite\",\"team\":$TEAM,\"role\":\"member\"}"
+LINK=$(json "d['link']"); ICODE=${LINK#*#einladung=}
+[[ $LINK == "http://127.0.0.1:$PX/team.html#einladung="* ]] && echo "ok    Link zeigt auf die Basisadresse" || { echo "FEHLER Link $LINK"; FAILS=$((FAILS+1)); }
+grep -aq "$ICODE" "$TMP"/floortag.sqlite* && { echo "FEHLER Einladungscode im Klartext gespeichert"; FAILS=$((FAILS+1)); } || echo "ok    Einladungscode nicht im Klartext gespeichert"
+JAR="$TMP/mitglied"
+[[ $(tget "?einladung=$ICODE") == 200 ]] && json "d" | grep -q "Herren 1" && echo "ok    Einladung ansehen ohne Anmeldung" || { echo "FEHLER Einladung ansehen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+[[ $(tget "?einladung=falsch") == 404 ]] && echo "ok    Unbekannte Einladung: 404" || { echo "FEHLER unbekannte Einladung"; FAILS=$((FAILS+1)); }
+team "Beitreten ohne Anmeldung"            401 "{\"action\":\"join\",\"code\":\"$ICODE\"}"
+auth "Mitglied: Link anfordern"            200 '{"action":"request","email":"mitglied@example.org"}'
+auth "Mitglied: anmelden"                  200 "{\"action\":\"verify\",\"code\":\"$(mailcode 6 mitglied@example.org)\"}"
+team "Beitreten"                           200 "{\"action\":\"join\",\"code\":\"$ICODE\"}"
+expect "Mitglied sieht keine Adressen" "d['joined']['role'] == 'member' and 'members' not in d['teams'][0] and d['teams'][0]['members_count'] == 2 and 'trainer@' not in json.dumps(d)"
+MID=$(python3 -I -c "import sqlite3; print(sqlite3.connect('$TMP/floortag.sqlite').execute(\"select id from users where email='mitglied@example.org'\").fetchone()[0])")
+team "Mitglied darf nicht umbenennen"      403 "{\"action\":\"rename\",\"team\":$TEAM,\"name\":\"X\"}"
+team "Mitglied darf nicht einladen"        403 "{\"action\":\"invite\",\"team\":$TEAM,\"role\":\"trainer\"}"
+team "Fremdes Team: 404"                   404 "{\"action\":\"delete\",\"team\":99999}"
+team "Unbekannte Aktion"                   400 '{"action":"hack"}'
+JAR="$TMP/trainer"
+team "Letzter Trainer tritt nicht aus"     409 "{\"action\":\"leave\",\"team\":$TEAM}"
+team "Mitglied zum Trainer machen"         200 "{\"action\":\"role\",\"team\":$TEAM,\"user\":$MID,\"role\":\"trainer\"}"
+expect "Zwei Trainer" "d['teams'][0]['trainers_count'] == 2"
+team "Link zurückziehen"                   200 "{\"action\":\"revoke\",\"team\":$TEAM,\"invite\":\"$(python3 -I -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])" "$ICODE")\"}"
+expect "Keine offenen Links mehr" "d['teams'][0]['invites'] == []"
+[[ $(tget "?einladung=$ICODE") == 404 ]] && echo "ok    Zurückgezogener Link: 404" || { echo "FEHLER Link gilt noch"; FAILS=$((FAILS+1)); }
+team "Umbenennen"                          200 "{\"action\":\"rename\",\"team\":$TEAM,\"name\":\"Herren 2\"}"
+team "Trainer tritt aus (es gibt einen zweiten)" 200 "{\"action\":\"leave\",\"team\":$TEAM}"
+expect "Ohne Team" "d['teams'] == []"
+JAR="$TMP/mitglied"
+team "Mitglied entfernt sich nicht als letzter Trainer" 409 "{\"action\":\"remove\",\"team\":$TEAM,\"user\":$MID}"
+team "Team löschen"                        200 "{\"action\":\"delete\",\"team\":$TEAM}"
+[[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(sum(c.execute(f'select count(*) from {t}').fetchone()[0] for t in ('teams','team_members','team_invites')))") == 0 ]] \
+  && echo "ok    Team samt Mitgliedern und Links gelöscht" || { echo "FEHLER Team nicht gelöscht"; FAILS=$((FAILS+1)); }
+
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
 
