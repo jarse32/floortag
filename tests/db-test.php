@@ -33,6 +33,9 @@ if (!defined('FLOORTAG_DB_NAME')) {
 putenv('FT_DB_NAME=d0123456'); putenv('FT_DB_USER=d0123456'); putenv('FT_DB_PASS=geheim');
 [$dsn, $u, $p] = ft_db_config();
 check('MariaDB-DSN aus Umgebungsvariablen, Host Standard localhost', $dsn === 'mysql:host=localhost;dbname=d0123456;charset=utf8mb4' && $u === 'd0123456' && $p === 'geheim', $dsn);
+putenv('FT_DB_NAME=d0123456 '); putenv('FT_DB_USER= d0123456 '); putenv('FT_DB_PASS= geheim ');
+[$dsn, $u, $p] = ft_db_config();
+check('Leerzeichen am Rand von Name und Benutzer fallen weg, beim Passwort nicht', $dsn === 'mysql:host=localhost;dbname=d0123456;charset=utf8mb4' && $u === 'd0123456' && $p === ' geheim ', "$dsn|$u|$p");
 putenv('FT_DB_DSN=sqlite::memory:');
 [$dsn] = ft_db_config();
 check('FT_DB_DSN hat Vorrang', $dsn === 'sqlite::memory:', $dsn);

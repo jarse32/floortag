@@ -21,17 +21,18 @@ require_once __DIR__ . '/migrations.php';
 
 final class FtDbNotConfigured extends RuntimeException {}
 
-// Einstellung aus Umgebungsvariable (lokal, Tests) oder Konstante (config.php auf dem Hosting)
-function ft_db_setting(string $env, string $const): string {
+// Einstellung aus Umgebungsvariable (lokal, Tests) oder Konstante (config.php auf dem Hosting).
+// Leerzeichen am Rand fallen weg (beim Kopieren aus dem KAS passiert, 08.12.2026), außer beim Passwort.
+function ft_db_setting(string $env, string $const, bool $trim = true): string {
     $v = getenv($env);
-    if ($v !== false && $v !== '') return $v;
-    return defined($const) ? (string) constant($const) : '';
+    if ($v === false || $v === '') $v = defined($const) ? (string) constant($const) : '';
+    return $trim ? trim($v) : $v;
 }
 
 // [dsn, user, pass] oder FtDbNotConfigured
 function ft_db_config(): array {
     $user = ft_db_setting('FT_DB_USER', 'FLOORTAG_DB_USER');
-    $pass = ft_db_setting('FT_DB_PASS', 'FLOORTAG_DB_PASS');
+    $pass = ft_db_setting('FT_DB_PASS', 'FLOORTAG_DB_PASS', false);
     $dsn = getenv('FT_DB_DSN');
     if ($dsn !== false && $dsn !== '') return [$dsn, $user, $pass];
     $host = ft_db_setting('FT_DB_HOST', 'FLOORTAG_DB_HOST') ?: 'localhost';
