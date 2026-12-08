@@ -73,6 +73,7 @@ function ft_ddl(PDO $db, string $sql): string {
         '{id}' => $mysql ? 'BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT',
         '{ref}' => $mysql ? 'BIGINT UNSIGNED' : 'INTEGER',      // Fremdschlüssel auf {id}
         '{longtext}' => $mysql ? 'MEDIUMTEXT' : 'TEXT',          // z. B. JSON eines Syncs (bis 16 MB)
+        '{bin}' => $mysql ? ' CHARACTER SET ascii COLLATE ascii_bin' : '', // Groß-/Kleinschreibung zählt (YouTube-IDs)
         '{table}' => $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '',
     ]);
 }
@@ -119,4 +120,41 @@ function ft_migrate(PDO $db): int {
         if ($mysql) $db->query("SELECT RELEASE_LOCK('floortag_migrate')");
     }
     return ft_schema_version($db);
+}
+
+// Führt $fn in einer Transaktion aus und gibt sein Ergebnis zurück. SQLite sperrt mit BEGIN IMMEDIATE gleich
+// die ganze Datenbank; in MariaDB sperrt man die betroffene Zeile mit SELECT … . ft_for_update($db).
+function ft_transaction(PDO $db, callable $fn): mixed {
+    $db->exec(ft_db_driver($db) === 'sqlite' ? 'BEGIN IMMEDIATE' : 'START TRANSACTION');
+    try {
+        $result = $fn($db);
+        $db->exec('COMMIT');
+        return $result;
+    } catch (Throwable $e) {
+        $db->exec('ROLLBACK');
+        throw $e;
+    }
+}
+function ft_for_update(PDO $db): string { return ft_db_driver($db) === 'mysql' ? ' FOR UPDATE' : ''; }
+
+// Abrufbudget pro Zeitfenster für alle zusammen (keine IP-Adressen): true, solange noch etwas frei ist
+function ft_take_budget(PDO $db, string $bucket, int $limit, int $windowSec = 60): bool {
+    $win = intdiv(time(), $windowSec);
+    try {
+        return ft_transaction($db, function (PDO $db) use ($bucket, $limit, $win): bool {
+            $st = $db->prepare('SELECT hits FROM rate_limits WHERE bucket = ? AND win = ?' . ft_for_update($db));
+            $st->execute([$bucket, $win]);
+            $hits = $st->fetchColumn();
+            if ($hits === false) {
+                $db->prepare('DELETE FROM rate_limits WHERE bucket = ? AND win < ?')->execute([$bucket, $win]);
+                $db->prepare('INSERT INTO rate_limits (bucket, win, hits) VALUES (?, ?, 1)')->execute([$bucket, $win]);
+                return true;
+            }
+            if ((int) $hits >= $limit) return false;
+            $db->prepare('UPDATE rate_limits SET hits = hits + 1 WHERE bucket = ? AND win = ?')->execute([$bucket, $win]);
+            return true;
+        });
+    } catch (PDOException $e) {
+        return true; // zwei gleichzeitige erste Anfragen im Fenster: nicht blockieren
+    }
 }

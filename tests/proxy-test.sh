@@ -13,7 +13,7 @@ BACKUP="$TMP/cache-backup"; mkdir -p "$BACKUP"
 find "$CACHE" -maxdepth 1 -name '*.json' -exec mv {} "$BACKUP/" \;
 
 HITS_FILE="$HITS" php -S 127.0.0.1:$UP tests/fake-upstream.php >/dev/null 2>&1 & UPID=$!; disown
-SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FLOORTAG_DATA_DIR="$TMP/syncs" FT_DB_DSN="sqlite:$TMP/floortag.sqlite" php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
+SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FT_DB_DSN="sqlite:$TMP/floortag.sqlite" php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
 cleanup() {
   kill $UPID $PXPID 2>/dev/null
   rm -f "$CACHE"/*.json "$CACHE"/*.tmp
@@ -155,7 +155,8 @@ python3 -I -c "import json;d=json.load(open('$TMP/pub1.json'));d['game_id']=123;
 post "Unbekanntes Spiel"                    404 "$TMP/pub3.json"
 python3 -I -c "import json;d=json.load(open('$TMP/pub1.json'));d['video_id']='ccccccccccc';d['sync']['pad']='x'*250000;json.dump(d,open('$TMP/pub4.json','w'))"
 post "Zu groß"                              413 "$TMP/pub4.json"
-[[ -z $(find "$TMP/syncs" -name '*.json' -exec grep -l "$TOKEN" {} +) ]] && echo "ok    Schlüssel nicht im Klartext gespeichert" || { echo "FEHLER Schlüssel im Klartext"; FAILS=$((FAILS+1)); }
+grep -aq "$TOKEN" "$TMP"/floortag.sqlite* && { echo "FEHLER Schlüssel im Klartext"; FAILS=$((FAILS+1)); } || echo "ok    Schlüssel nicht im Klartext gespeichert"
+grep -aq "Mustermann" "$TMP"/floortag.sqlite* && { echo "FEHLER Fremde Felder gespeichert"; FAILS=$((FAILS+1)); } || echo "ok    Keine fremden Felder in der Datenbank"
 
 # Ausfall des Saisonmanagers: alte Kopie ausliefern
 touch -t "$(date -v-2M +%Y%m%d%H%M.%S)" "$CACHE/game-77.json"

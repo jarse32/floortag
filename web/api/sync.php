@@ -2,7 +2,7 @@
 /**
  * FloorTag – veröffentlichte Syncs (gemeinsamer Sync pro Video, Zwischenlösung bis Etappe 4)
  *
- * GET  api/sync.php?video=ID              neueste Version   → { game_id, video_id, version, updated, versions, sync }
+ * GET  api/sync.php?video=ID              neueste Version   → { game_id, video_id, version, latest, updated, sync }
  * GET  api/sync.php?video=ID&v=3          bestimmte Version
  * GET  api/sync.php?video=ID&versions=1   Liste der Versionen
  * GET  api/sync.php?index=1               alle veröffentlichten Syncs kurz (für die Übersicht)
@@ -15,16 +15,15 @@
  * - Gespeichert wird nur die Sync-Ebene (Drittelgrenzen, Positionen der Saisonmanager-Ereignisse,
  *   freie Anker, „nicht im Video“, Längen). Keine Tags, keine Namen, keine IP-Adressen.
  * - Beim ersten Veröffentlichen entsteht ein Bearbeitungsschlüssel; gespeichert wird nur sein SHA-256-Hash.
- * - Jede Version bleibt erhalten (bis MAX_VERSIONS), damit sich Fehler zurückdrehen lassen.
+ * - Jede Version bleibt erhalten (bis SYNC_MAX_VERSIONS), damit sich Fehler zurückdrehen lassen.
  * - Schutz: Spiel muss im Saisonmanager existieren, Größengrenze, Schreibbudget pro Minute, kein CORS.
+ * - Speicher: Datenbank (lib/syncs.php, seit 08.12.2026; vorher Dateien unter api/data/syncs/).
+ *   Schreibvorgänge laufen in einer Transaktion mit gesperrter Zeile des Videos.
  */
 
-if (is_file(__DIR__ . '/config.php')) require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/lib/syncs.php';
 
-define('DATA_DIR', getenv('FLOORTAG_DATA_DIR') ?: __DIR__ . '/data/syncs'); // Umgebungsvariable nur für Tests
-const CACHE_DIR = __DIR__ . '/cache';
 const MAX_BODY = 200000;
-const MAX_VERSIONS = 50;
 const WRITE_BUDGET_PER_MIN = 20;
 const MAX_PROPOSALS = 20;
 const UPSTREAM_TIMEOUT = 8;
@@ -33,26 +32,17 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
-function fail(int $status, string $message): never {
-    http_response_code($status);
-    echo json_encode(['error' => $message], JSON_UNESCAPED_UNICODE);
-    exit;
+// Fehler als Ausnahme, damit eine offene Transaktion sauber zurückgerollt wird
+final class ApiError extends Exception {
+    public function __construct(public int $status, string $message) { parent::__construct($message); }
 }
-function out(array $data): never {
+function fail(int $status, string $message): never { throw new ApiError($status, $message); }
+function respond(int $status, array $data): never {
+    http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 function video_ok(string $v): bool { return (bool) preg_match('/^[\w-]{11}$/', $v); }
-function read_json(string $file): ?array {
-    if (!is_file($file)) return null;
-    $d = json_decode((string) file_get_contents($file), true);
-    return is_array($d) ? $d : null;
-}
-function write_json(string $file, array $data): void {
-    $tmp = $file . '.' . getmypid() . '.tmp';
-    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    rename($tmp, $file);
-}
 function num($v, float $min, float $max): ?float {
     return (is_int($v) || is_float($v)) && $v >= $min && $v <= $max ? round((float) $v, 1) : null;
 }
@@ -103,11 +93,6 @@ function sanitize_sync(array $s, int $gameId, string $video): array {
         'pause_length_sec' => $len('pause_length_sec', 60, 1800), 'pp_delay_sec' => $len('pp_delay_sec', 0, 180),
         'periods' => (object) $periods, 'events' => $events, 'free_anchors' => $anchors, 'not_in_video' => $missing, 'game_time_fixes' => $fixes, 'pp_starts' => $ppStarts
     ];
-}
-function summary(array $sync): array {
-    $done = 0;
-    foreach ((array) $sync['periods'] as $b) if (($b['start'] ?? null) !== null && ($b['end'] ?? null) !== null) $done++;
-    return ['events' => count($sync['events']) + count($sync['not_in_video']), 'periods' => $done];
 }
 
 // ===== Ergänzungen und Änderungen =====
@@ -172,58 +157,18 @@ function apply_changes(array $items, array $changes): array {
     }
     return $items;
 }
-// Eckdaten des Spiels für die Übersicht „Zuletzt gesynct“ aus dem Cache von game.php (nur Teams, Liga, Datum, Ergebnis)
-function game_info(int $id): array {
-    $g = read_json(CACHE_DIR . "/game-$id.json");
-    if (!is_array($g) || ($g['id'] ?? null) !== $id) return [];
-    $str = fn($v) => is_string($v) ? mb_substr($v, 0, 80) : null;
-    return array_filter(['home' => $str($g['home_team_name'] ?? null), 'guest' => $str($g['guest_team_name'] ?? null),
-        'date' => $str($g['date'] ?? null), 'league' => $str($g['league_name'] ?? null),
-        'league_id' => is_int($g['league_id'] ?? null) ? $g['league_id'] : null, 'result' => $str($g['result_string'] ?? null)],
-        fn($v) => $v !== null);
-}
 
-// Neue Version schreiben und den Index nachziehen; gibt die Versionsnummer zurück
-function write_version(string $dir, array &$meta, array $sync): int {
-    $n = $meta['versions'] + 1;
-    $now = date('c');
-    write_json("$dir/v$n.json", ['version' => $n, 'created' => $now, 'sync' => $sync]);
-    if ($n - MAX_VERSIONS >= 1) @unlink("$dir/v" . ($n - MAX_VERSIONS) . '.json');
-    $meta['versions'] = $n;
-    $meta['updated'] = $now;
-    write_json("$dir/meta.json", $meta);
-    $idxFile = DATA_DIR . '/index.json';
-    $idx = read_json($idxFile) ?? [];
-    $idx[$meta['video_id']] = ['game_id' => $meta['game_id'], 'version' => $n, 'updated' => $now] + summary($sync) + game_info($meta['game_id']);
-    write_json($idxFile, $idx);
-    return $n;
-}
-function latest_sync(string $dir, array $meta): array {
-    return (read_json("$dir/v{$meta['versions']}.json") ?? [])['sync'] ?? items_sync([], $meta['game_id'], $meta['video_id']);
-}
 // Für die Anzeige: Änderungen ohne Datensatz
 function public_changes(array $changes): array {
     return array_map(fn($c) => ['key' => $c['key'], 'old' => $c['old'], 'new' => $c['new']], $changes);
 }
-
-// Schreibbudget pro Minute für alle zusammen (keine IP-Adressen)
-function take_write_budget(): bool {
-    @mkdir(DATA_DIR, 0755, true);
-    $f = fopen(DATA_DIR . '/budget.json', 'c+');
-    if (!$f) return true;
-    flock($f, LOCK_EX);
-    $minute = intdiv(time(), 60);
-    $d = json_decode(stream_get_contents($f) ?: '', true) ?: [];
-    $count = ($d['minute'] ?? null) === $minute ? (int) $d['count'] : 0;
-    $ok = $count < WRITE_BUDGET_PER_MIN;
-    if ($ok) { ftruncate($f, 0); rewind($f); fwrite($f, json_encode(['minute' => $minute, 'count' => $count + 1])); }
-    flock($f, LOCK_UN); fclose($f);
-    return $ok;
+function latest_sync(PDO $db, array $row): array {
+    return (sync_version($db, $row['video_id'], $row['latest']) ?? [])['sync'] ?? items_sync([], $row['game_id'], $row['video_id']);
 }
 
 // Gibt es das Spiel im Saisonmanager? Zuerst der Cache von game.php, sonst kurzer Abruf
 function game_exists(int $id): bool {
-    if (is_file(CACHE_DIR . "/game-$id.json")) return true;
+    if (is_file(SYNC_CACHE_DIR . "/game-$id.json")) return true;
     $key = getenv('SM_KEY') ?: (defined('SAISONMANAGER_API_KEY') ? SAISONMANAGER_API_KEY : '');
     if ($key === '') return false;
     $ch = curl_init((getenv('SM_UPSTREAM') ?: 'https://saisonmanager.de/api/v2/') . "games/$id.json");
@@ -234,124 +179,139 @@ function game_exists(int $id): bool {
     return is_array($game) && ($game['id'] ?? null) === $id;
 }
 
-$method = $_SERVER['REQUEST_METHOD'];
-
 // ===== Lesen =====
-if ($method === 'GET') {
+function handle_get(PDO $db): array {
     if (isset($_GET['index'])) {
-        // Ältere Einträge ohne Eckdaten einmal aus dem Cache von game.php ergänzen
-        $idx = read_json(DATA_DIR . '/index.json') ?? [];
-        $changed = false;
-        foreach ($idx as $v => $e) {
-            if (isset($e['home']) || !is_int($e['game_id'] ?? null)) continue;
-            $info = game_info($e['game_id']);
-            if ($info) { $idx[$v] = $e + $info; $changed = true; }
+        $out = [];
+        foreach ($db->query('SELECT video_id, game_id, latest, updated, events, periods, game_info FROM syncs ORDER BY updated DESC') as $r) {
+            $info = $r['game_info'] !== null ? (json_decode($r['game_info'], true) ?: []) : [];
+            if (!$info) {
+                // Ältere Einträge ohne Eckdaten einmal aus dem Cache von game.php ergänzen
+                $info = sync_game_info((int) $r['game_id']);
+                if ($info) $db->prepare('UPDATE syncs SET game_info = ? WHERE video_id = ?')->execute([json_encode($info, JSON_UNESCAPED_UNICODE), $r['video_id']]);
+            }
+            $out[$r['video_id']] = ['game_id' => (int) $r['game_id'], 'version' => (int) $r['latest'], 'updated' => $r['updated'],
+                'events' => (int) $r['events'], 'periods' => (int) $r['periods']] + $info;
         }
-        if ($changed) write_json(DATA_DIR . '/index.json', $idx);
-        out($idx);
+        return $out ?: (object) [];
     }
     $video = (string) ($_GET['video'] ?? '');
     if (!video_ok($video)) fail(400, 'Ungültige Video-ID.');
-    $meta = read_json(DATA_DIR . "/$video/meta.json");
-    if (!$meta) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
+    $row = sync_row($db, $video);
+    if (!$row) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
     if (isset($_GET['proposals'])) {
-        $list = read_json(DATA_DIR . "/$video/proposals.json") ?? [];
-        out(['video_id' => $video, 'proposals' => array_map(fn($p) => ['id' => $p['id'], 'created' => $p['created'], 'base' => $p['base'],
-            'changes' => public_changes($p['changes'])], $list)]);
+        return ['video_id' => $video, 'proposals' => array_map(fn($p) => ['id' => $p['id'], 'created' => $p['created'], 'base' => $p['base'],
+            'changes' => public_changes($p['changes'])], sync_proposals($db, $video))];
     }
     if (isset($_GET['versions'])) {
-        $list = [];
-        for ($n = $meta['versions']; $n >= 1; $n--) {
-            $v = read_json(DATA_DIR . "/$video/v$n.json");
-            if ($v) $list[] = ['version' => $n, 'created' => $v['created']] + summary($v['sync']);
-        }
-        out(['video_id' => $video, 'versions' => $list]);
+        $st = $db->prepare('SELECT version, created, events, periods FROM sync_versions WHERE video_id = ? ORDER BY version DESC');
+        $st->execute([$video]);
+        return ['video_id' => $video, 'versions' => array_map(fn($v) => ['version' => (int) $v['version'], 'created' => $v['created'],
+            'events' => (int) $v['events'], 'periods' => (int) $v['periods']], $st->fetchAll())];
     }
-    $n = isset($_GET['v']) && ctype_digit((string) $_GET['v']) ? (int) $_GET['v'] : $meta['versions'];
-    $v = read_json(DATA_DIR . "/$video/v$n.json");
+    $n = isset($_GET['v']) && ctype_digit((string) $_GET['v']) ? (int) $_GET['v'] : $row['latest'];
+    $v = sync_version($db, $video, $n);
     if (!$v) fail(404, "Version $n gibt es nicht (mehr).");
-    out(['game_id' => $meta['game_id'], 'video_id' => $video, 'version' => $n, 'latest' => $meta['versions'],
-        'updated' => $v['created'], 'sync' => $v['sync']]);
+    return ['game_id' => $row['game_id'], 'video_id' => $video, 'version' => $n, 'latest' => $row['latest'],
+        'updated' => $v['created'], 'sync' => $v['sync']];
 }
-
-// ===== Veröffentlichen =====
-if ($method !== 'POST') fail(405, 'Nur GET und POST sind erlaubt.');
-$raw = file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
-if (strlen((string) $raw) > MAX_BODY) fail(413, 'Der Sync ist zu groß.');
-$in = json_decode((string) $raw, true);
-if (!is_array($in)) fail(400, 'Ungültige Anfrage.');
-$video = (string) ($in['video_id'] ?? '');
-if (!video_ok($video)) fail(400, 'Ungültige Video-ID.');
-$dir = DATA_DIR . "/$video";
-$given = (string) ($in['token'] ?? '');
-$tokenOk = fn(array $meta) => $given !== '' && hash_equals($meta['token_hash'], hash('sha256', $given));
 
 // ===== Vorschläge übernehmen oder verwerfen (nur mit Schlüssel) =====
-$action = $in['action'] ?? null;
-if ($action === 'accept' || $action === 'reject') {
-    $meta = read_json("$dir/meta.json");
-    if (!$meta) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
-    if (!$tokenOk($meta)) fail(403, 'Der Bearbeitungsschlüssel fehlt oder passt nicht.');
-    $lock = fopen("$dir/.lock", 'c');
-    flock($lock, LOCK_EX);
-    $meta = read_json("$dir/meta.json");
-    $list = read_json("$dir/proposals.json") ?? [];
-    $pid = (string) ($in['proposal_id'] ?? '');
-    $prop = null;
-    foreach ($list as $p) if ($p['id'] === $pid) $prop = $p;
-    if (!$prop) fail(404, 'Diesen Vorschlag gibt es nicht (mehr).');
-    write_json("$dir/proposals.json", array_values(array_filter($list, fn($p) => $p['id'] !== $pid)));
-    if ($action === 'reject') out(['rejected' => $pid, 'version' => $meta['versions']]);
-    // Eintragsweise auf den neuesten Stand anwenden, damit Ergänzungen anderer erhalten bleiben
-    $items = apply_changes(sync_items(latest_sync($dir, $meta)), $prop['changes']);
-    $n = write_version($dir, $meta, items_sync($items, $meta['game_id'], $video));
-    out(['accepted' => $pid, 'version' => $n, 'updated' => $meta['updated']]);
+function handle_proposal(PDO $db, array $in, string $video, callable $tokenOk): array {
+    return ft_transaction($db, function (PDO $db) use ($in, $video, $tokenOk): array {
+        $row = sync_row($db, $video, true);
+        if (!$row) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
+        if (!$tokenOk($row)) fail(403, 'Der Bearbeitungsschlüssel fehlt oder passt nicht.');
+        $pid = (string) ($in['proposal_id'] ?? '');
+        $prop = null;
+        foreach (sync_proposals($db, $video) as $p) if ($p['id'] === $pid) $prop = $p;
+        if (!$prop) fail(404, 'Diesen Vorschlag gibt es nicht (mehr).');
+        $db->prepare('DELETE FROM sync_proposals WHERE video_id = ? AND id = ?')->execute([$video, $pid]);
+        if ($in['action'] === 'reject') return ['rejected' => $pid, 'version' => $row['latest']];
+        // Eintragsweise auf den neuesten Stand anwenden, damit Ergänzungen anderer erhalten bleiben
+        $items = apply_changes(sync_items(latest_sync($db, $row)), $prop['changes']);
+        $n = sync_write_version($db, $row, items_sync($items, $row['game_id'], $video));
+        return ['accepted' => $pid, 'version' => $n, 'updated' => $row['updated']];
+    });
 }
 
 // ===== Veröffentlichen =====
-$gameId = $in['game_id'] ?? null;
-if (!is_array($in['sync'] ?? null)) fail(400, 'Ungültige Anfrage.');
-if (!is_int($gameId) || $gameId <= 0) fail(400, 'Ungültige Spiel-ID.');
-if (($in['sync']['format'] ?? '') !== 'floortag-sync') fail(400, 'Das ist keine FloorTag-Sync-Datei.');
-if (!take_write_budget()) fail(429, 'Gerade wird viel veröffentlicht. Versuch es in einer Minute noch einmal.');
+function handle_publish(PDO $db, array $in, string $video, string $given, callable $tokenOk): array {
+    $gameId = $in['game_id'] ?? null;
+    if (!is_array($in['sync'] ?? null)) fail(400, 'Ungültige Anfrage.');
+    if (!is_int($gameId) || $gameId <= 0) fail(400, 'Ungültige Spiel-ID.');
+    if (($in['sync']['format'] ?? '') !== 'floortag-sync') fail(400, 'Das ist keine FloorTag-Sync-Datei.');
+    if (!ft_take_budget($db, 'sync-write', WRITE_BUDGET_PER_MIN)) fail(429, 'Gerade wird viel veröffentlicht. Versuch es in einer Minute noch einmal.');
+    $sync = sanitize_sync($in['sync'], $gameId, $video);
+    // Abruf beim Saisonmanager nicht innerhalb der Transaktion (kann Sekunden dauern)
+    if (!sync_row($db, $video) && !game_exists($gameId)) fail(404, "Spiel $gameId gibt es im Saisonmanager nicht.");
 
-@mkdir($dir, 0755, true);
-$lock = fopen("$dir/.lock", 'c');
-flock($lock, LOCK_EX);
-$meta = read_json("$dir/meta.json");
-$token = null;
-$sync = null;
-if ($meta) {
-    if ($meta['game_id'] !== $gameId) fail(409, 'Dieses Video gehört zu einem anderen Spiel.');
-    if (!$tokenOk($meta)) {
-        if ($given !== '') fail(403, 'Der Bearbeitungsschlüssel passt nicht.');
-        // Ohne Schlüssel: Ergänzungen sofort übernehmen, Änderungen als Vorschlag ablegen
-        $old = sync_items(latest_sync($dir, $meta));
-        [$adds, $changes] = diff_items($old, sync_items(sanitize_sync($in['sync'], $gameId, $video)));
-        $n = $meta['versions'];
-        if ($adds) $n = write_version($dir, $meta, items_sync($old + $adds, $gameId, $video));
-        $proposal = null; $full = false;
-        if ($changes) {
-            $list = read_json("$dir/proposals.json") ?? [];
-            $sig = hash('sha256', json_encode(public_changes($changes)));
-            foreach ($list as $p) if (($p['sig'] ?? '') === $sig) $proposal = $p['id'];  // derselbe Vorschlag schon offen
-            if (!$proposal && count($list) >= MAX_PROPOSALS) $full = true;
-            elseif (!$proposal) {
-                $proposal = bin2hex(random_bytes(4));
-                $list[] = ['id' => $proposal, 'created' => date('c'), 'base' => $n, 'sig' => $sig, 'changes' => $changes];
-                write_json("$dir/proposals.json", $list);
+    return ft_transaction($db, function (PDO $db) use ($video, $gameId, $given, $tokenOk, $sync): array {
+        $row = sync_row($db, $video, true);
+        $token = null;
+        if ($row) {
+            if ($row['game_id'] !== $gameId) fail(409, 'Dieses Video gehört zu einem anderen Spiel.');
+            if (!$tokenOk($row)) {
+                if ($given !== '') fail(403, 'Der Bearbeitungsschlüssel passt nicht.');
+                // Ohne Schlüssel: Ergänzungen sofort übernehmen, Änderungen als Vorschlag ablegen
+                $old = sync_items(latest_sync($db, $row));
+                [$adds, $changes] = diff_items($old, sync_items($sync));
+                $n = $row['latest'];
+                if ($adds) $n = sync_write_version($db, $row, items_sync($old + $adds, $gameId, $video));
+                $proposal = null; $full = false;
+                if ($changes) {
+                    $list = sync_proposals($db, $video);
+                    $sig = hash('sha256', json_encode(public_changes($changes)));
+                    foreach ($list as $p) if ($p['sig'] === $sig) $proposal = $p['id'];  // derselbe Vorschlag schon offen
+                    if (!$proposal && count($list) >= MAX_PROPOSALS) $full = true;
+                    elseif (!$proposal) {
+                        $proposal = bin2hex(random_bytes(4));
+                        sync_add_proposal($db, $video, $proposal, $n, $sig, $changes);
+                    }
+                }
+                return ['version' => $n, 'updated' => $row['updated'], 'added' => count($adds), 'changes' => count($changes),
+                    'proposal' => $proposal, 'proposals_full' => $full, 'unchanged' => !$adds && !$changes];
             }
+        } else {
+            $token = bin2hex(random_bytes(16));
+            $row = sync_create($db, $video, $gameId, hash('sha256', $token));
         }
-        out(['version' => $n, 'updated' => $meta['updated'] ?? null, 'added' => count($adds), 'changes' => count($changes),
-            'proposal' => $proposal, 'proposals_full' => $full, 'unchanged' => !$adds && !$changes]);
-    }
-} else {
-    if (!game_exists($gameId)) fail(404, "Spiel $gameId gibt es im Saisonmanager nicht.");
-    $token = bin2hex(random_bytes(16));
-    $meta = ['game_id' => $gameId, 'video_id' => $video, 'token_hash' => hash('sha256', $token), 'versions' => 0, 'created' => date('c')];
+        $n = sync_write_version($db, $row, $sync);
+        return ['version' => $n, 'updated' => $row['updated']] + ($token ? ['token' => $token] : []);
+    });
 }
 
-$n = write_version($dir, $meta, sanitize_sync($in['sync'], $gameId, $video));
-flock($lock, LOCK_UN);
+try {
+    $method = $_SERVER['REQUEST_METHOD'];
+    if ($method !== 'GET' && $method !== 'POST') fail(405, 'Nur GET und POST sind erlaubt.');
+    // Anfrage prüfen, bevor die Datenbank gebraucht wird
+    $in = null;
+    if ($method === 'POST') {
+        $raw = file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
+        if (strlen((string) $raw) > MAX_BODY) fail(413, 'Der Sync ist zu groß.');
+        $in = json_decode((string) $raw, true);
+        if (!is_array($in)) fail(400, 'Ungültige Anfrage.');
+        $video = (string) ($in['video_id'] ?? '');
+        if (!video_ok($video)) fail(400, 'Ungültige Video-ID.');
+    }
+    try {
+        $db = ft_db();
+    } catch (Throwable $e) {
+        error_log('FloorTag sync: Datenbank nicht erreichbar: ' . get_class($e) . ' ' . $e->getMessage());
+        fail(503, 'Veröffentlichte Syncs sind gerade nicht erreichbar. Versuch es später noch einmal.');
+    }
+    if ($method === 'GET') respond(200, handle_get($db));
 
-out(['version' => $n, 'updated' => $meta['updated']] + ($token ? ['token' => $token] : []));
+    $given = (string) ($in['token'] ?? '');
+    $tokenOk = fn(array $row) => $given !== '' && hash_equals($row['token_hash'], hash('sha256', $given));
+    $action = $in['action'] ?? null;
+    if ($action === 'accept' || $action === 'reject') respond(200, handle_proposal($db, $in, $video, $tokenOk));
+    respond(200, handle_publish($db, $in, $video, $given, $tokenOk));
+} catch (ApiError $e) {
+    respond($e->status, ['error' => $e->getMessage()]);
+} catch (PDOException $e) {
+    // Details nur ins Serverprotokoll. 23000: Schlüssel doppelt, z. B. zwei gleichzeitige erste Veröffentlichungen
+    error_log('FloorTag sync: ' . $e->getMessage());
+    if ((string) $e->getCode() === '23000') respond(409, ['error' => 'Gerade wurde gleichzeitig etwas geändert. Versuch es noch einmal.']);
+    respond(500, ['error' => 'Beim Speichern ist etwas schiefgegangen. Versuch es später noch einmal.']);
+}
