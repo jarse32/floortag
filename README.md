@@ -19,6 +19,7 @@ Tests (ohne Abhängigkeiten, brauchen keinen echten Key):
 ```bash
 npm test             # Sync-Logik und Kapitelmarken (node --test)
 npm run test:proxy   # Proxy gegen einen gefälschten Saisonmanager
+npm run test:db      # Datenbankzugriff und Migrationen (SQLite, braucht PHP mit pdo_sqlite)
 ```
 
 ## Aufbau
@@ -33,12 +34,14 @@ npm run test:proxy   # Proxy gegen einen gefälschten Saisonmanager
 1. Im KAS unter „Domain“ → „Subdomain hinzufügen“ die Subdomain `tag` für `floorballdashboard.app` anlegen, Zielverzeichnis z. B. `/floortag/`.
 2. Für die Subdomain SSL (Let’s Encrypt) aktivieren und PHP 8.2 oder neuer einstellen.
 3. Den **Inhalt** von `web/` per FTP nach `/floortag/` hochladen, ohne den Ordner `api/cache/` mit lokalen Cache-Dateien (nur dessen `.htaccess`). Die versteckten `.htaccess`-Dateien müssen mit, und eine vom Hoster angelegte `index.htm` muss gelöscht werden.
-4. Auf dem Server `api/config.php` aus `api/config.example.php` anlegen und den Key eintragen. Der Ordner `api/data/` (mit seiner `.htaccess`) muss für PHP beschreibbar sein, dort liegen veröffentlichte Syncs. Beim Hochladen lokale Inhalte von `api/data/syncs/` nicht mitnehmen.
+4. Auf dem Server `api/config.php` aus `api/config.example.php` anlegen und den Key sowie die Zugangsdaten der MariaDB-Datenbank (im KAS angelegt, Host `localhost`) eintragen. Der Ordner `api/data/` (mit seiner `.htaccess`) muss für PHP beschreibbar sein, dort liegen veröffentlichte Syncs. Beim Hochladen lokale Inhalte von `api/data/syncs/` nicht mitnehmen.
 5. Prüfen:
    - `https://tag.floorballdashboard.app/api/game.php?id=58668` liefert JSON.
    - `https://tag.floorballdashboard.app/api/config.php` liefert 403.
    - `https://tag.floorballdashboard.app/api/cache/` liefert 403.
    - `https://tag.floorballdashboard.app/api/data/` liefert 403.
+   - `https://tag.floorballdashboard.app/api/lib/db.php` liefert 403.
+   - `https://tag.floorballdashboard.app/api/status.php` liefert `{"ok":true,"database":"ok","schema":…}`. Der Aufruf bringt das Datenbankschema auf den neuesten Stand, deshalb nach jedem Deploy einmal öffnen.
 
 Daten: Saisonmanager / Floorball Deutschland
 

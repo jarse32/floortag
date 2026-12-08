@@ -13,7 +13,7 @@ BACKUP="$TMP/cache-backup"; mkdir -p "$BACKUP"
 find "$CACHE" -maxdepth 1 -name '*.json' -exec mv {} "$BACKUP/" \;
 
 HITS_FILE="$HITS" php -S 127.0.0.1:$UP tests/fake-upstream.php >/dev/null 2>&1 & UPID=$!; disown
-SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FLOORTAG_DATA_DIR="$TMP/syncs" php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
+SM_KEY=test-key SM_UPSTREAM="http://127.0.0.1:$UP/" FLOORTAG_DATA_DIR="$TMP/syncs" FT_DB_DSN="sqlite:$TMP/floortag.sqlite" php -S 127.0.0.1:$PX -t web >/dev/null 2>&1 & PXPID=$!; disown
 cleanup() {
   kill $UPID $PXPID 2>/dev/null
   rm -f "$CACHE"/*.json "$CACHE"/*.tmp
@@ -165,6 +165,11 @@ check "Ausfall ohne Kopie"         502 - "/api/game.php?id=555"
 
 # Budget: erschöpftes Budget blockiert neue Abrufe
 echo "{\"minute\": $(( $(date +%s) / 60 )), \"count\": 999}" > "$CACHE/budget.json"
+# Zustand des Backends (Datenbank als SQLite-Datei im Temp-Ordner)
+check "Status: Datenbank erreichbar" 200 - "/api/status.php"
+json "d == {'ok': True, 'database': 'ok', 'schema': d['schema']} and d['schema'] >= 1" | grep -q True && echo "ok    Status mit Schema-Stand, ohne Details" || { echo "FEHLER Status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+check "Status ein zweites Mal"       200 - "/api/status.php"
+
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
 
