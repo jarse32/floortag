@@ -23,11 +23,11 @@ import { isTeamPayload, selectionOf, teamEntry, teamPayload, LONG_LINK } from '.
 import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
 import { installShortcuts, SCENES_SHORTCUTS } from './shortcuts.js';
-import { createPlaylist, addScenes, sceneOf, moveItem, removeItem, setNote, shiftItem, rename, totalSec, gameCount, ID_RE } from './playlist.js';
+import { createPlaylist, addScenes, sceneOf, moveItem, removeItem, setNote, shiftItem, rename, totalSec, gameCount, ID_RE, cleanPlaylist } from './playlist.js';
 import { listPlaylists, getPlaylist, savePlaylist, deletePlaylist, syncPlaylists, onPlaylistsChanged, teamOf, fetchMyTeams, setPlaylistTeam, fetchTeamPlaylists, fetchTeamPlaylist, saveTeamPlaylist } from './playliststore.js';
 import { cloudUser } from './cloud.js';
-import { fetchCommunityBest, fetchCommunityList, fetchCommunityLayer, reportCommunity } from './communitystore.js';
-import { REPORT_REASONS } from './community.js';
+import { fetchCommunityBest, fetchCommunityList, fetchCommunityLayer, reportCommunity, fetchCommunityPlaylists, fetchCommunityPlaylist, fetchMyCommunityPlaylist, publishCommunityPlaylist, withdrawCommunityPlaylist } from './communitystore.js';
+import { REPORT_REASONS, communityPlaylist } from './community.js';
 import { readOwnTags } from './storage.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
@@ -52,7 +52,10 @@ const view = {
   playlist: null, // geöffnete Playlist (?playlist=…): die Liste kommt dann aus ihren Momentaufnahmen
   editNote: null, // Eintrag der Playlist, dessen Notiz gerade bearbeitet wird
   plTeam: null, // Team-Playlist eines anderen Mitglieds: { von, von_rolle, rev, team_id, team_name, can_edit }
-  teamPls: null, myTeams: null // Team-Playlisten anderer und eigene Teams (angemeldet), für den Reiter und „Sichtbar für“
+  teamPls: null, myTeams: null, // Team-Playlisten anderer und eigene Teams (angemeldet), für den Reiter und „Sichtbar für“
+  plCommunity: null, // geöffnete Community-Playlist: { id, version, mine }
+  commPls: null, commFilter: '', // Community-Playlisten für den Reiter und der Suchtext
+  myComm: undefined // eigene Veröffentlichung der geöffneten eigenen Playlist (undefined = unbekannt, null = keine)
 };
 // Vorlieben fürs Präsentieren (nur diese werden gespeichert)
 const PRESENT_PREFS = 'floortag:present';
@@ -97,6 +100,7 @@ function updateUrl() {
   if (view.playlist) {
     url.searchParams.set('playlist', view.playlist.id);
     if (view.plTeam) url.searchParams.set('von', view.plTeam.von);
+    if (view.plCommunity) { url.searchParams.delete('playlist'); url.searchParams.set('cpl', view.plCommunity.id); }
     history.replaceState(null, '', url); return;
   }
   if (view.single) {
@@ -298,7 +302,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-report]');
   if (!b) return;
   const [id, version] = b.dataset.report.split(':').map(Number);
-  reportTarget = { id, version };
+  reportTarget = { id, version, kind: b.dataset.reportKind || null };
+  $('#reportTitle').textContent = reportTarget.kind === 'playlist' ? 'Community-Playlist melden' : 'Community-Tags melden';
   $('#reportReasons').innerHTML = REPORT_REASONS.map(([k, t], i) => `<label class="check"><input type="radio" name="reason" value="${k}" ${i === 0 ? 'checked' : ''}> ${esc(t)}</label>`).join('');
   $('#reportText').value = ''; $('#reportContact').value = '';
   $('#reportDialog').showModal();
@@ -1153,26 +1158,30 @@ function saveTeam(pl) {
     } catch (e) { showToast(`Speichern hat nicht geklappt: ${e.message}`); }
   });
 }
-const plReadOnly = () => !!view.plTeam && !view.plTeam.can_edit;
+const plReadOnly = () => !!view.plCommunity || (!!view.plTeam && !view.plTeam.can_edit);
 const roleName = r => (r === 'trainer' ? 'Trainer' : 'Mitglied');
 
 function renderPlaylistHead() {
   const pl = view.playlist, t = view.plTeam;
-  $('#plTeamNote').hidden = !pl || !t;
+  const cm = view.plCommunity;
+  $('#plTeamNote').hidden = !pl || (!t && !cm);
+  renderPlCommunity();
   if (!pl) return;
   if (document.activeElement !== $('#plName')) $('#plName').value = pl.name;
   $('#plName').readOnly = plReadOnly();
   $('#plMeta').textContent = plMeta(pl);
   document.title = `FloorTag · ${pl.name}`;
-  $('#plDelete').hidden = !!t;
-  $('#plCopy').hidden = !t;
+  $('#plDelete').hidden = !!t || !!cm;
+  $('#plCopy').hidden = !t && !cm;
+  if (cm) $('#plTeamNote').innerHTML = `Playlist aus der Community${cm.mine ? ' (deine eigene Veröffentlichung)' : ''}, ohne Notizen und ohne Spieler. Du kannst sie ansehen und präsentieren; mit „Als eigene Playlist kopieren“ bekommst du eine eigene Fassung zum Bearbeiten.
+    <button class="tr-link" data-report="${esc(cm.id)}:${esc(cm.version)}" data-report-kind="playlist">Melden</button>`;
   if (t) {
     $('#plTeamNote').textContent = `Playlist aus „${t.team_name}“, angelegt von einem ${roleName(t.von_rolle)}. `
       + (t.can_edit ? 'Als Trainer kannst du sie bearbeiten; Änderungen sieht das ganze Team sofort.' : 'Du kannst sie ansehen und präsentieren, aber nicht ändern. Mit „Als eigene Playlist kopieren“ bekommst du eine eigene Fassung.');
   }
   // Eigene Playlist: „Sichtbar für“ (nur mit Teams)
   const teams = view.myTeams || [];
-  $('#plVisLabel').hidden = !!t || !teams.length;
+  $('#plVisLabel').hidden = !!t || !!cm || !teams.length;
   if (!t && teams.length) {
     const cur = teamOf(pl.id);
     $('#plVis').innerHTML = `<option value="">Nur für mich</option>` + teams.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? 'selected' : ''}>Team „${esc(x.name)}“</option>`).join('');
@@ -1221,6 +1230,7 @@ let plStore = 'In diesem Browser gespeichert.';
 function renderPlaylists() {
   if (view.playlist || view.tab !== 'playlists') return;
   $('#plStoreNote').textContent = plStore;
+  renderCommunityPlaylists();
   const all = listPlaylists();
   $('#playlistList').innerHTML = all.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
     <thead><tr><th>Deine Playlisten</th><th>Szenen</th><th>Sichtbar für</th><th>Geändert</th><th></th></tr></thead>
@@ -1244,6 +1254,90 @@ function renderPlaylists() {
     </tr>`).join('')}</tbody></table></div>` : '';
 }
 const teamName = id => ((view.myTeams || []).find(t => t.id === id) || {}).name || 'Team';
+
+// ===== Community-Playlisten =====
+// Reiter „Playlisten“: „Aus der Community“ mit Suche nach Name oder Team
+function renderCommunityPlaylists() {
+  const all = view.commPls || [];
+  const q = view.commFilter.trim().toLowerCase();
+  const shown = q ? all.filter(p => [p.name, ...p.teams].some(x => x.toLowerCase().includes(q))) : all;
+  const el = $('#communityPlaylists');
+  if (!all.length) { el.innerHTML = ''; return; }
+  const input = document.activeElement && document.activeElement.id === 'commFilter';
+  el.innerHTML = `<div class="pl-comm-head"><h3>Aus der Community</h3>
+      <input id="commFilter" type="search" placeholder="Name oder Team suchen" aria-label="Community-Playlisten durchsuchen" value="${esc(view.commFilter)}"></div>
+    ${shown.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
+    <thead><tr><th>Playlist</th><th>Szenen</th><th>Teams</th><th>Geändert</th><th></th></tr></thead>
+    <tbody>${shown.map(p => `<tr>
+      <td><a href="szenen.html?cpl=${esc(p.id)}"><strong>${esc(p.name)}</strong></a>${p.mine ? ' <span class="note">(deine)</span>' : ''}</td>
+      <td>${p.items} ${p.items === 1 ? 'Szene' : 'Szenen'} · ${p.games} ${p.games === 1 ? 'Spiel' : 'Spiele'}</td>
+      <td>${esc(p.teams.join(', '))}</td>
+      <td class="ov-d">${esc(ago(p.updated))}</td>
+      <td class="ov-a"><a class="btn small" href="szenen.html?cpl=${esc(p.id)}">Öffnen</a></td>
+    </tr>`).join('')}</tbody></table></div>` : '<p class="ov-empty">Keine Community-Playlist passt zur Suche.</p>'}`;
+  if (input) { const f = $('#commFilter'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+}
+$('#communityPlaylists').addEventListener('input', e => {
+  if (e.target.id !== 'commFilter') return;
+  view.commFilter = e.target.value;
+  renderCommunityPlaylists();
+});
+async function loadCommunityPlaylists() {
+  try { view.commPls = await fetchCommunityPlaylists(); } catch (e) { view.commPls = null; }
+  if (!view.playlist) renderCommunityPlaylists();
+}
+
+// Eigene Playlist: Bereich „Für alle veröffentlichen“ (nur angemeldet; view.myComm vom Server)
+function renderPlCommunity() {
+  const el = $('#plCommunity'), pl = view.playlist;
+  const own = pl && !view.plTeam && !view.plCommunity && view.myComm !== undefined && view.loggedIn;
+  el.hidden = !own;
+  if (!own) return;
+  const mine = view.myComm;
+  const same = mine && mine.data && JSON.stringify(communityPlaylist(pl)?.items.map(x => [x.v, x.s, x.e, x.code, x.labels])) === JSON.stringify((mine.data.items || []).map(x => [x.v, x.s, x.e, x.code, x.labels]))
+    && communityPlaylist(pl)?.name === mine.data.name;
+  const info = `Für alle veröffentlichen heißt: Andere finden eine Kopie unter „Playlisten“ → „Aus der Community“ und können sie präsentieren und kopieren, ohne deinen Namen. Notizen und alle Angaben zu Spielern bleiben bei dir. Es gelten die <a href="nutzungsbedingungen.html" target="_blank">Nutzungsbedingungen</a>.`;
+  if (mine && mine.hidden) { el.innerHTML = `<p class="note warn">Die veröffentlichte Fassung wurde nach einer Meldung ausgeblendet. <button class="tr-link" data-cpl="withdraw">Zurückziehen</button></p>`; return; }
+  el.innerHTML = mine
+    ? `<p class="note">Für alle veröffentlicht als Version ${mine.version}, ${esc(ago(mine.updated))}. ${same ? 'Seitdem unverändert.' : 'Die Playlist hat sich seitdem geändert.'}
+        ${same ? '' : '<button class="btn small" data-cpl="publish">Neue Version veröffentlichen</button>'} <button class="btn small quiet" data-cpl="withdraw">Zurückziehen</button>
+        <a href="szenen.html?cpl=${esc(mine.id)}">So sehen es andere</a></p>`
+    : `<details class="pl-comm-box"><summary>Für alle veröffentlichen</summary><p class="note">${info}</p>
+        <button class="btn small" data-cpl="publish">Für alle veröffentlichen</button></details>`;
+}
+async function refreshMyComm() {
+  const pl = view.playlist;
+  view.loggedIn = !!(await cloudUser());
+  if (!pl || view.plTeam || view.plCommunity || !view.loggedIn) { view.myComm = undefined; renderPlCommunity(); return; }
+  try { view.myComm = await fetchMyCommunityPlaylist(pl.id); } catch (e) { view.myComm = undefined; }
+  renderPlCommunity();
+}
+$('#plCommunity').addEventListener('click', async e => {
+  const b = e.target.closest('[data-cpl]'), pl = view.playlist;
+  if (!b || !pl) return;
+  b.disabled = true;
+  try {
+    if (b.dataset.cpl === 'publish') {
+      const r = await publishCommunityPlaylist(pl);
+      showToast(`„${pl.name}“ ist für alle veröffentlicht (Version ${r.version}), ohne Notizen und Spieler.`);
+    } else {
+      if (!confirm('Die veröffentlichte Fassung löschen? Deine eigene Playlist bleibt.')) { b.disabled = false; return; }
+      await withdrawCommunityPlaylist(pl.id);
+      showToast('Veröffentlichung zurückgezogen.');
+    }
+  } catch (err) { showToast(`Das hat nicht geklappt: ${err.message}`); }
+  refreshMyComm();
+});
+async function openCommunityPlaylist(id) {
+  let r = null;
+  try { r = /^\d{1,12}$/.test(id) ? await fetchCommunityPlaylist(id) : null; } catch (e) { showError(e.message); return false; }
+  const data = r && cleanPlaylist(r.data);
+  if (!data) { showError('Diese Community-Playlist gibt es nicht (mehr).'); view.tab = 'playlists'; return false; }
+  view.playlist = data;
+  view.plCommunity = { id: r.id, version: r.version, mine: r.mine };
+  view.team = null;
+  return true;
+}
 
 // Löschen mit Rückfrage; „Rückgängig“ legt sie wieder an
 function removePlaylist(pl) {
@@ -1400,6 +1494,7 @@ async function syncPlaylistsNow() {
     if (r && r.errors) plStore += ' Ein Teil ließ sich gerade nicht abgleichen.';
   } catch (e) { plStore = 'In diesem Browser gespeichert. Der Abgleich mit dem Account klappt gerade nicht.'; }
   if (!view.playlist) renderPlaylists(); else renderPlaylistHead();
+  refreshMyComm();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncPlaylistsNow(); });
 
@@ -1517,8 +1612,12 @@ async function init() {
   if (plId) {
     await Promise.race([syncPlaylistsNow(), new Promise(ok => setTimeout(ok, 4000))]);
     const von = params.get('von');
-    if (von ? await openTeamPlaylist(plId, von) : openPlaylist(plId)) { render(); return; }
+    if (von ? await openTeamPlaylist(plId, von) : openPlaylist(plId)) { render(); refreshMyComm(); return; }
+  } else if (params.get('cpl')) {
+    syncPlaylistsNow();
+    if (await openCommunityPlaylist(params.get('cpl'))) { render(); return; }
   } else syncPlaylistsNow();
+  loadCommunityPlaylists();
   if (params.get('reiter') === 'playlisten') view.tab = 'playlists';
   // Einzelspiel aus der Spielansicht bzw. einem Teilen-Link
   const single = params.get('spiel');

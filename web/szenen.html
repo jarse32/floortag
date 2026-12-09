@@ -61,6 +61,8 @@
 
   <!-- Team-Playlist eines anderen Mitglieds: Herkunft und ob man bearbeiten darf -->
   <p id="plTeamNote" class="sc-shared" hidden></p>
+  <!-- Eigene Playlist für alle veröffentlichen (gefilterte Kopie, nur angemeldet) -->
+  <div id="plCommunity" class="pl-community" hidden></div>
 
   <div class="tabs sc-tabs" role="tablist">
     <button class="tab" role="tab" data-stab="scenes" aria-selected="true">Szenen <span id="sceneCount"></span></button>
@@ -151,7 +153,7 @@
       </div>
       <p class="hint">Die kleinen Zeichen an den Knöpfen sind Tastenkürzel. <button class="linkbtn" data-kb-open>Alle Tastenkürzel zeigen</button> (Taste <kbd>?</kbd>). Ein Klick auf eine Szene spielt sie ab Vorlauf ab; bei „Alle abspielen“ geht es nach dem Nachlauf von selbst weiter. „Dauerschleife“ beginnt nach der letzten Szene wieder von vorn, „Zufällig“ mischt die Reihenfolge (bei jeder Runde neu). Unter „Torbeschreibung“ grenzt du Tore und Gegentore weiter ein, z. B. auf „Konter“ oder „Querpass durch den Slot“; innerhalb einer Frage gilt „oder“, zwischen Fragen „und“. „Auswahl teilen“ kopiert einen Link zu genau diesen Szenen, mit deinen Tags und Torbeschreibungen; wer ihn öffnet, kann sie ansehen und präsentieren.</p>
       <p class="hint">„Präsentieren“ (Taste F) zeigt die Szenen im Vollbild, mit Spiel und Szene unten links (blendet nach 6 Sekunden aus, „Einblendung bleibt“ hält sie stehen), kündigt jede Szene groß an, während YouTube lädt, und hält nach jeder Szene an. Präsenter-Fernbedienungen funktionieren: → bzw. Bild ab nächste Szene, ← bzw. Bild auf vorherige, R noch einmal, B Bild schwarz, E Einblendung noch einmal zeigen bzw. an/aus, Esc beendet. „Zeichnen“ (Taste D, auf iPad und iPhone der Stift unten rechts, mit dem Apple Pencil einfach aufs Video zeichnen) hält an: Linien, gerade und gebogene Pfeile, Kreise und Kreuze, durchgezogen, gestrichelt oder im Zickzack, Farben mit 1–6, Z nimmt einen Schritt zurück, C löscht alles, Weiterspielen wischt die Zeichnung weg. Für die Qualität o. Ä. gibt „YouTube-Bedienung“ (Taste Y) die Steuerung von YouTube frei, „Fertig“ holt die Tasten zurück. Auf iPad und iPhone holt ein Tippen aufs Video die Leiste, ein zweites Tippen hält an, Wischen nach links bzw. rechts wechselt die Szene.</p>
-      <p class="hint">Für die Videobesprechung kreuzt du Szenen an (ohne Häkchen gelten alle der Liste) und hängst sie mit „An Playlist anhängen“ an eine Playlist, auch aus mehreren Spielen und aus Sicht verschiedener Teams. Unter „Playlisten“ öffnest du sie: Reihenfolge mit den Pfeilen ändern, Beginn und Ende der gewählten Szene um je eine Sekunde verschieben, Notizen ergänzen. Präsentieren kündigt jede Szene mit ihrer Notiz groß an. Angemeldet sind deine Playlisten auf allen deinen Geräten; mit „Sichtbar für“ gibst du eine Playlist für dein Team frei (Trainer können sie dann bearbeiten, Mitglieder ansehen und kopieren). Spieler, die im Saisonmanager als Jugendliche gekennzeichnet sind, stehen auf dieser Seite immer nur mit Rückennummer. Spiele ohne eigene Tags zeigen Community-Tags, sofern jemand welche veröffentlicht hat (ohne Spieler); „Melden“ schickt einen Hinweis an den Betreiber.</p>
+      <p class="hint">Für die Videobesprechung kreuzt du Szenen an (ohne Häkchen gelten alle der Liste) und hängst sie mit „An Playlist anhängen“ an eine Playlist, auch aus mehreren Spielen und aus Sicht verschiedener Teams. Unter „Playlisten“ öffnest du sie: Reihenfolge mit den Pfeilen ändern, Beginn und Ende der gewählten Szene um je eine Sekunde verschieben, Notizen ergänzen. Präsentieren kündigt jede Szene mit ihrer Notiz groß an. Angemeldet sind deine Playlisten auf allen deinen Geräten; mit „Sichtbar für“ gibst du eine Playlist für dein Team frei (Trainer können sie dann bearbeiten, Mitglieder ansehen und kopieren). Spieler, die im Saisonmanager als Jugendliche gekennzeichnet sind, stehen auf dieser Seite immer nur mit Rückennummer. Spiele ohne eigene Tags zeigen Community-Tags, sofern jemand welche veröffentlicht hat (ohne Spieler). Eine eigene Playlist kannst du auch für alle veröffentlichen, als Kopie ohne Notizen und ohne Spieler; andere finden sie unter „Playlisten“ → „Aus der Community“. „Melden“ schickt einen Hinweis an den Betreiber.</p>
       <p class="hint">„Auf zweitem Bildschirm“ öffnet ein eigenes Fenster nur mit dem Video. Zieh es auf Beamer oder Fernseher (z. B. Apple TV als separater Bildschirm) und klick dort einmal auf „Präsentation starten“. Hier siehst du dann die aktuelle Szene mit Restzeit, die nächste Szene und die Liste; die Tasten wirken in beiden Fenstern.</p>
     </div>
     <div class="sc-side">
@@ -173,6 +175,7 @@
     <p class="note">Eine Playlist stellt Szenen aus beliebigen Spielen in deiner Reihenfolge zusammen, z. B. für die Videobesprechung. Kreuz dazu unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“. In der Playlist kannst du die Reihenfolge ändern, Szenen kürzen oder verlängern und Notizen ergänzen, die beim Präsentieren groß angekündigt werden. <span id="plStoreNote"></span></p>
     <div id="playlistList"></div>
     <div id="teamPlaylists"></div>
+    <div id="communityPlaylists"></div>
   </section>
 
   <section id="gamesPanel" hidden>
@@ -201,7 +204,7 @@
 <!-- Melden einer Community-Ebene (Meldeweg nach DSA): geht an den Betreiber, nicht an den, der veröffentlicht hat -->
 <dialog id="reportDialog" class="help pl-dialog" aria-labelledby="reportTitle">
   <form method="dialog" id="reportForm">
-    <h2 id="reportTitle">Community-Tags melden</h2>
+    <h2 id="reportTitle">Melden</h2>
     <p class="note">Deine Meldung geht an den Betreiber von FloorTag, nicht an den, der die Tags veröffentlicht hat. Er sieht sie sich an und blendet die Tags aus oder löscht sie, wenn sie gegen die Regeln verstoßen.</p>
     <div id="reportReasons" class="pl-choices" role="radiogroup" aria-label="Grund"></div>
     <label class="rp-field">Was stimmt nicht?<textarea id="reportText" maxlength="1000" rows="4" required></textarea></label>

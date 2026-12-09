@@ -240,5 +240,39 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX community_reports_layer ON community_reports (layer_id)');
         },
+
+        // 10: Community-Playlisten: gefilterte Kopie einer eigenen Playlist für alle (ohne Notizen und Personen-Labels),
+        // eine pro Account und Playlist, nur die neueste Version. Meldungen wie bei Community-Tags.
+        10 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE community_playlists (
+                id {id},
+                user_id {ref} NOT NULL,
+                playlist_id CHAR(12){bin} NOT NULL,
+                name VARCHAR(255) NOT NULL,
+                version INTEGER NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                updated VARCHAR(20) NOT NULL,
+                hidden INTEGER NOT NULL DEFAULT 0,
+                items INTEGER NOT NULL,
+                games INTEGER NOT NULL,
+                teams_json TEXT NOT NULL,
+                data_json {longtext} NOT NULL,
+                UNIQUE (user_id, playlist_id),
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX community_playlists_updated ON community_playlists (updated)');
+            $db->exec(ft_ddl($db, 'CREATE TABLE community_playlist_reports (
+                id {id},
+                playlist_ref {ref} NOT NULL,
+                version INTEGER NOT NULL,
+                reason VARCHAR(10){bin} NOT NULL,
+                text {longtext} NOT NULL,
+                contact VARCHAR(200) NULL,
+                created VARCHAR(20) NOT NULL,
+                status VARCHAR(10){bin} NOT NULL DEFAULT \'open\',
+                FOREIGN KEY (playlist_ref) REFERENCES community_playlists (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX community_playlist_reports_ref ON community_playlist_reports (playlist_ref)');
+        },
     ];
 }

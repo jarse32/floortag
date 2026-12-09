@@ -414,9 +414,37 @@ try {
         && (int) $db->query('SELECT COUNT(*) FROM community_versions WHERE layer_id = ' . $p1['id'])->fetchColumn() === 0);
     for ($i = 0; $i < COMMUNITY_MAX_VERSIONS + 3; $i++) ft_community_publish($db, $cB, 'Comm_Vid_01', 4711, $more);
     check('Community: höchstens ' . COMMUNITY_MAX_VERSIONS . ' Versionen', (int) $db->query('SELECT COUNT(*) FROM community_versions WHERE layer_id = ' . $pB['id'])->fetchColumn() === COMMUNITY_MAX_VERSIONS);
+    // Community-Playlisten
+    $cpl = json_decode(json_encode(['id' => 'CommPlayl-01', 'name' => '  Überzahl  BAL ', 'items' => [
+        ['id' => 'aaaaaaaa', 'g' => 58668, 'v' => 'lfIFpRsE55I', 's' => 10, 'e' => 20, 'code' => 'Tor BAL', 'side' => 'home', 'team' => 'Baltic Storms',
+         'labels' => [['Spielstand', '1:0'], ['Spieler', '#7 Spieler Heim 7'], ['Auf dem Feld BAL', '#7'], ['Torhüter', '#1'], ['Torhüter raus', 'BAL']],
+         'vocab' => ['fb:origin.transition', 'x'], 'note' => 'Spieler Heim 7 staffeln', 'ev' => 9001],
+        ['id' => 'bbbbbbbb', 'g' => 58668, 'v' => 'kaputt', 's' => 1, 'e' => 2],
+    ]]));
+    $cp = ft_community_playlist_publish($db, $cA, 'CommPlayl-01', $cpl, '2026-12-09T12:00:00Z');
+    $cg = ft_community_playlist_get($db, $cp['id']);
+    check('Community-Playlist: ohne Notizen und Personen-Labels, Name aufgeräumt', $cp['version'] === 1 && $cp['items'] === 1 && $cg['name'] === 'Überzahl BAL'
+        && $cg['data']->items[0]->labels == [['Spielstand', '1:0'], ['Torhüter raus', 'BAL']] && $cg['data']->items[0]->note === ''
+        && $cg['data']->items[0]->vocab === ['fb:origin.transition'] && !str_contains(json_encode($cg, JSON_UNESCAPED_UNICODE), 'Spieler Heim') && $cg['teams'] === ['Baltic Storms']);
+    check('Community-Playlist: neue Version, Liste ohne Besitzer', ft_community_playlist_publish($db, $cA, 'CommPlayl-01', $cpl)['version'] === 2
+        && count(ft_community_playlists($db)) === 1 && !ft_community_playlists($db)[0]['mine'] && ft_community_playlists($db, $cA)[0]['mine']
+        && !array_key_exists('user_id', ft_community_playlists($db)[0]));
+    check('Community-Playlist: ID muss passen, Szenen nötig', $cfail(fn() => ft_community_playlist_publish($db, $cA, 'Andere-ID-01', $cpl)) === 400
+        && $cfail(fn() => ft_community_playlist_publish($db, $cA, 'CommPlayl-02', json_decode('{"id":"CommPlayl-02","name":"Leer","items":[]}'))) === 400);
+    $pr = ft_community_playlist_report($db, $cp['id'], 'person', 'Name in der Playlist', null);
+    ft_community_playlist_hide($db, $cp['id'], true);
+    check('Community-Playlist: melden und ausblenden', $pr['playlist'] === $cp['id'] && count(ft_community_playlist_reports($db)) === 1
+        && ft_community_playlist_get($db, $cp['id']) === null && ft_community_playlists($db) === []
+        && ft_community_playlist_mine($db, $cA, 'CommPlayl-01')['hidden'] === true
+        && $cfail(fn() => ft_community_playlist_publish($db, $cA, 'CommPlayl-01', $cpl)) === 403);
+    ft_community_playlist_hide($db, $cp['id'], false);
+    check('Community-Playlist: zurückziehen', ft_community_playlist_withdraw($db, $cA, 'CommPlayl-01') && ft_community_playlist_mine($db, $cA, 'CommPlayl-01') === null
+        && (int) $db->query('SELECT COUNT(*) FROM community_playlist_reports')->fetchColumn() === 0);
+    ft_community_playlist_publish($db, $cA, 'CommPlayl-01', $cpl);
     ft_delete_user($db, $cA); ft_delete_user($db, $cB);
     check('Community: Account löschen nimmt seine Ebenen mit', (int) $db->query('SELECT COUNT(*) FROM community_layers')->fetchColumn() === 0
-        && (int) $db->query('SELECT COUNT(*) FROM community_versions')->fetchColumn() === 0);
+        && (int) $db->query('SELECT COUNT(*) FROM community_versions')->fetchColumn() === 0
+        && (int) $db->query('SELECT COUNT(*) FROM community_playlists')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

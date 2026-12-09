@@ -200,15 +200,21 @@ function ft_community_delete(PDO $db, int $id): void {
     $db->prepare('DELETE FROM community_layers WHERE id = ?')->execute([$id]);
 }
 
-// Melden: speichert die Meldung und gibt sie zurück (die Mail verschickt api/community.php)
-function ft_community_report(PDO $db, int $layerId, int $version, string $reason, string $text, ?string $contact, ?string $now = null): array {
-    $now ??= ft_now();
+// Grund, Text und Kontakt einer Meldung prüfen (Ebenen und Playlisten)
+function community_report_check(string $reason, string $text, ?string $contact): array {
     if (!in_array($reason, COMMUNITY_REPORT_REASONS, true)) community_fail(400, 'Bitte wähle einen Grund.');
     $text = trim($text);
     if ($text === '' || !preg_match('/^.{1,' . COMMUNITY_REPORT_TEXT_MAX . '}$/su', $text)) community_fail(400, 'Bitte beschreibe kurz, was nicht stimmt (höchstens ' . COMMUNITY_REPORT_TEXT_MAX . ' Zeichen).');
     $contact = $contact === null ? null : trim($contact);
     if ($contact === '') $contact = null;
     if ($contact !== null && (strlen($contact) > 200 || !filter_var($contact, FILTER_VALIDATE_EMAIL))) community_fail(400, 'Die Kontaktadresse sieht nicht wie eine E-Mail-Adresse aus.');
+    return [$reason, $text, $contact];
+}
+
+// Melden: speichert die Meldung und gibt sie zurück (die Mail verschickt api/community.php)
+function ft_community_report(PDO $db, int $layerId, int $version, string $reason, string $text, ?string $contact, ?string $now = null): array {
+    $now ??= ft_now();
+    [$reason, $text, $contact] = community_report_check($reason, $text, $contact);
     $st = $db->prepare('SELECT id, video_id, game_id, version FROM community_layers WHERE id = ? AND hidden = 0');
     $st->execute([$layerId]);
     $r = $st->fetch();
@@ -233,6 +239,145 @@ function ft_community_reports(PDO $db, bool $openOnly = true): array {
 // Meldung erledigen; die Kontaktadresse wird dabei gelöscht (nur so lange gespeichert, wie sie gebraucht wird)
 function ft_community_close_report(PDO $db, int $id): bool {
     $st = $db->prepare("UPDATE community_reports SET status = 'closed', contact = NULL WHERE id = ?");
+    $st->execute([$id]);
+    return $st->rowCount() > 0;
+}
+
+// ===== Community-Playlisten =====
+// Gefilterte Kopie einer eigenen Playlist (js/community.js: communityPlaylist). Eine pro Account und Playlist,
+// gespeichert wird nur die neueste Version. Wer veröffentlicht hat, gibt der Server nie aus.
+const COMMUNITY_PERSON_LABEL = '/^(?:Spieler|Gegenspieler|Vorlage|Auf dem Feld|Kommentar)|^Torhüter$/u';
+const COMMUNITY_PLAYLIST_ITEMS_MAX = 300;
+const COMMUNITY_PLAYLIST_MAX_BYTES = 400000;
+
+function community_str($v, int $max): string {
+    if (!is_string($v)) return '';
+    return preg_match('/^.{0,' . $max . '}$/su', $v) ? $v : mb_substr($v, 0, $max);
+}
+// Whitelist für eine Playlist (als Objekt decodiert) → Array { id, name, items }
+function ft_community_playlist_clean($d, string $id): array {
+    if (!is_object($d) || ($d->id ?? null) !== $id) community_fail(400, 'Ungültige Playlist.');
+    $name = trim(preg_replace('/\s+/u', ' ', community_str($d->name ?? '', 80)));
+    if ($name === '') community_fail(400, 'Die Playlist braucht einen Namen.');
+    $items = [];
+    foreach (is_array($d->items ?? null) ? array_slice($d->items, 0, COMMUNITY_PLAYLIST_ITEMS_MAX) : [] as $x) {
+        if (!is_object($x) || !ft_community_video_ok($x->v ?? null)) continue;
+        $s = community_num($x->s ?? null, 0, 86400); $e = community_num($x->e ?? null, 0, 86400);
+        if ($s === null || $e === null || $e <= $s) continue;
+        $labels = [];
+        foreach (is_array($x->labels ?? null) ? array_slice($x->labels, 0, 40) : [] as $l) {
+            if (!is_array($l) || count($l) !== 2 || !is_string($l[0]) || !is_string($l[1])) continue;
+            if (preg_match(COMMUNITY_PERSON_LABEL, $l[0])) continue;
+            $labels[] = [community_str($l[0], 60), community_str($l[1], 300)];
+        }
+        $idOrNull = fn($v) => (is_int($v) || (is_string($v) && preg_match('/^[\w-]{1,24}$/', $v))) ? $v : null;
+        $items[] = [
+            'id' => is_string($x->id ?? null) && preg_match('/^[\w-]{8}$/', $x->id) ? $x->id : substr(bin2hex(random_bytes(4)), 0, 8),
+            'g' => is_int($x->g ?? null) ? $x->g : 0, 'v' => $x->v, 's' => community_n($s), 'e' => community_n($e),
+            'code' => community_str($x->code ?? '', 120), 'side' => in_array($x->side ?? null, ['home', 'guest'], true) ? $x->side : null,
+            'kind' => community_str($x->kind ?? '', 30) ?: null, 'labels' => $labels,
+            'date' => community_str($x->date ?? '', 10), 'opp' => community_str($x->opp ?? '', 120), 'home' => ($x->home ?? false) === true,
+            'result' => community_str($x->result ?? '', 40), 'team' => community_str($x->team ?? '', 120),
+            'ev' => $idOrNull($x->ev ?? null), 'tag' => $idOrNull($x->tag ?? null),
+            'vocab' => array_values(array_filter(is_array($x->vocab ?? null) ? array_slice($x->vocab, 0, 60) : [], fn($v) => is_string($v) && preg_match('/^fb:[a-z0-9_.]{1,80}$/', $v))),
+            'note' => '',
+        ];
+    }
+    if (!$items) community_fail(400, 'Die Playlist hat keine Szenen.');
+    return ['id' => $id, 'name' => $name, 'items' => $items];
+}
+
+function community_playlist_public(array $r, ?int $uid): array {
+    return ['id' => (int) $r['id'], 'name' => $r['name'], 'version' => (int) $r['version'], 'updated' => $r['updated'],
+        'items' => (int) $r['items'], 'games' => (int) $r['games'], 'teams' => json_decode($r['teams_json'], true) ?: [],
+        'mine' => $uid !== null && (int) $r['user_id'] === $uid];
+}
+
+// Neueste sichtbare Community-Playlisten (höchstens $limit)
+function ft_community_playlists(PDO $db, ?int $uid = null, int $limit = 100): array {
+    $st = $db->prepare('SELECT id, user_id, name, version, updated, items, games, teams_json FROM community_playlists WHERE hidden = 0 ORDER BY updated DESC, id DESC LIMIT ' . max(1, min(500, $limit)));
+    $st->execute();
+    return array_map(fn($r) => community_playlist_public($r, $uid), $st->fetchAll());
+}
+function ft_community_playlist_get(PDO $db, int $id, ?int $uid = null): ?array {
+    $st = $db->prepare('SELECT * FROM community_playlists WHERE id = ? AND hidden = 0');
+    $st->execute([$id]);
+    $r = $st->fetch();
+    return $r ? community_playlist_public($r, $uid) + ['data' => json_decode($r['data_json'])] : null;
+}
+// Eigene Veröffentlichung einer Playlist (auch ausgeblendet)
+function ft_community_playlist_mine(PDO $db, int $uid, string $playlistId): ?array {
+    $st = $db->prepare('SELECT * FROM community_playlists WHERE user_id = ? AND playlist_id = ?');
+    $st->execute([$uid, $playlistId]);
+    $r = $st->fetch();
+    return $r ? community_playlist_public($r, $uid) + ['hidden' => (bool) $r['hidden'], 'data' => json_decode($r['data_json'])] : null;
+}
+
+function ft_community_playlist_publish(PDO $db, int $uid, string $playlistId, $data, ?string $now = null): array {
+    $now ??= ft_now();
+    if (!is_string($playlistId) || !preg_match('/^[\w-]{12}$/', $playlistId)) community_fail(400, 'Ungültige Playlist.');
+    $pl = ft_community_playlist_clean($data, $playlistId);
+    $json = json_encode($pl, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if (strlen($json) > COMMUNITY_PLAYLIST_MAX_BYTES) community_fail(413, 'Die Playlist ist zu groß.');
+    $teams = array_values(array_unique(array_filter(array_column($pl['items'], 'team'))));
+    sort($teams);
+    $games = count(array_unique(array_map(fn($x) => $x['g'] . ':' . $x['v'], $pl['items'])));
+    return ft_transaction($db, function (PDO $db) use ($uid, $playlistId, $pl, $json, $teams, $games, $now): array {
+        $st = $db->prepare('SELECT id, version, hidden FROM community_playlists WHERE user_id = ? AND playlist_id = ?' . ft_for_update($db));
+        $st->execute([$uid, $playlistId]);
+        $r = $st->fetch();
+        $tj = json_encode(array_slice($teams, 0, 20), JSON_UNESCAPED_UNICODE);
+        if ($r) {
+            if ((int) $r['hidden']) community_fail(403, 'Diese Playlist wurde nach einer Meldung ausgeblendet. Bitte wende dich an den Betreiber.');
+            $id = (int) $r['id']; $version = (int) $r['version'] + 1;
+            $db->prepare('UPDATE community_playlists SET name = ?, version = ?, updated = ?, items = ?, games = ?, teams_json = ?, data_json = ? WHERE id = ?')
+                ->execute([$pl['name'], $version, $now, count($pl['items']), $games, $tj, $json, $id]);
+        } else {
+            $version = 1;
+            $db->prepare('INSERT INTO community_playlists (user_id, playlist_id, name, version, created, updated, items, games, teams_json, data_json) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)')
+                ->execute([$uid, $playlistId, $pl['name'], $now, $now, count($pl['items']), $games, $tj, $json]);
+            $id = (int) $db->lastInsertId();
+        }
+        return ['id' => $id, 'version' => $version, 'updated' => $now, 'items' => count($pl['items'])];
+    });
+}
+function ft_community_playlist_withdraw(PDO $db, int $uid, string $playlistId): bool {
+    return ft_transaction($db, function (PDO $db) use ($uid, $playlistId): bool {
+        $st = $db->prepare('SELECT id FROM community_playlists WHERE user_id = ? AND playlist_id = ?');
+        $st->execute([$uid, $playlistId]);
+        $id = $st->fetchColumn();
+        if ($id === false) return false;
+        ft_community_playlist_delete($db, (int) $id);
+        return true;
+    });
+}
+function ft_community_playlist_delete(PDO $db, int $id): void {
+    $db->prepare('DELETE FROM community_playlist_reports WHERE playlist_ref = ?')->execute([$id]);
+    $db->prepare('DELETE FROM community_playlists WHERE id = ?')->execute([$id]);
+}
+function ft_community_playlist_report(PDO $db, int $id, string $reason, string $text, ?string $contact, ?string $now = null): array {
+    $now ??= ft_now();
+    [$reason, $text, $contact] = community_report_check($reason, $text, $contact);
+    $st = $db->prepare('SELECT id, version, name FROM community_playlists WHERE id = ? AND hidden = 0');
+    $st->execute([$id]);
+    $r = $st->fetch();
+    if (!$r) community_fail(404, 'Diese Community-Playlist gibt es nicht (mehr).');
+    $db->prepare('INSERT INTO community_playlist_reports (playlist_ref, version, reason, text, contact, created) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$id, (int) $r['version'], $reason, $text, $contact, $now]);
+    return ['id' => (int) $db->lastInsertId(), 'playlist' => $id, 'version' => (int) $r['version'], 'name' => $r['name'],
+        'reason' => $reason, 'text' => $text, 'contact' => $contact, 'created' => $now];
+}
+function ft_community_playlist_hide(PDO $db, int $id, bool $hidden): bool {
+    $st = $db->prepare('UPDATE community_playlists SET hidden = ? WHERE id = ?');
+    $st->execute([$hidden ? 1 : 0, $id]);
+    return $st->rowCount() > 0;
+}
+function ft_community_playlist_reports(PDO $db, bool $openOnly = true): array {
+    return $db->query('SELECT r.*, p.name, p.hidden FROM community_playlist_reports r JOIN community_playlists p ON p.id = r.playlist_ref'
+        . ($openOnly ? " WHERE r.status = 'open'" : '') . ' ORDER BY r.id')->fetchAll();
+}
+function ft_community_playlist_close_report(PDO $db, int $id): bool {
+    $st = $db->prepare("UPDATE community_playlist_reports SET status = 'closed', contact = NULL WHERE id = ?");
     $st->execute([$id]);
     return $st->rowCount() > 0;
 }

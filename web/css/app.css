@@ -837,3 +837,12 @@ main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5r
 main.terms-page { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; line-height: 1.55; }
 main.terms-page h1 { font: 700 1.8rem var(--display); margin: .2rem 0 .2rem; }
 main.terms-page h2 { margin-top: 1.4rem; }
+
+/* Community-Playlisten */
+.pl-community { margin: .2rem 0 .8rem; }
+.pl-community .note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pl-comm-box summary { cursor: pointer; font-weight: 600; }
+.pl-comm-box .btn { margin-top: .3rem; }
+.pl-comm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 1.4rem 0 .5rem; }
+.pl-comm-head h3 { margin: 0; font: 700 1.05rem var(--display); }
+.pl-comm-head input { padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; min-width: 14rem; }

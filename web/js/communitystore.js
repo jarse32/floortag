@@ -1,7 +1,7 @@
 // ===== Community-Ebene: Zugriff auf api/community.php =====
 // Lesen geht ohne Anmeldung; Veröffentlichen und Zurückziehen nur angemeldet. Gefiltert wird vor dem Senden
 // (communityLayer) und noch einmal im Server. Wer veröffentlicht hat, liefert der Server nie aus („mine“ nur für einen selbst).
-import { communityLayer, fromCommunity } from './community.js';
+import { communityLayer, fromCommunity, communityPlaylist } from './community.js';
 
 const API = 'api/community.php';
 async function api(method, body, query = '') {
@@ -54,8 +54,41 @@ export async function withdrawCommunity(video) {
   if (status !== 200) fail(status, d);
   return d.withdrawn;
 }
-export async function reportCommunity({ id, version, reason, text, contact }) {
-  const { status, d } = await api('POST', { action: 'report', id: Number(id), version: Number(version) || 0, reason, text, contact: contact || null });
+export async function reportCommunity({ id, version, reason, text, contact, kind = null }) {
+  const { status, d } = await api('POST', { action: 'report', ...(kind ? { kind } : {}), id: Number(id), version: Number(version) || 0, reason, text, contact: contact || null });
   if (status !== 200) fail(status, d);
   return true;
+}
+
+// ===== Community-Playlisten =====
+export async function fetchCommunityPlaylists() {
+  const { status, d } = await api('GET', null, '?playlisten=1');
+  if (status !== 200) fail(status, d);
+  return d.playlists || [];
+}
+// Eine Community-Playlist mit Daten (Playlist-Objekt wie im Browser) oder null
+export async function fetchCommunityPlaylist(id) {
+  const { status, d } = await api('GET', null, `?playlist=${encodeURIComponent(id)}`);
+  if (status === 404) return null;
+  if (status !== 200) fail(status, d);
+  return d;
+}
+// Eigene Veröffentlichung einer Playlist oder null (auch ohne Anmeldung)
+export async function fetchMyCommunityPlaylist(playlistId) {
+  const { status, d } = await api('GET', null, `?eigene_playlist=${encodeURIComponent(playlistId)}`);
+  if (status === 401) return null;
+  if (status !== 200) fail(status, d);
+  return d.playlist || null;
+}
+export async function publishCommunityPlaylist(pl) {
+  const data = communityPlaylist(pl);
+  if (!data) throw new Error('Ungültige Playlist.');
+  const { status, d } = await api('POST', { action: 'publish_playlist', playlist_id: pl.id, data });
+  if (status !== 200) fail(status, d);
+  return d;
+}
+export async function withdrawCommunityPlaylist(playlistId) {
+  const { status, d } = await api('POST', { action: 'withdraw_playlist', playlist_id: playlistId });
+  if (status !== 200) fail(status, d);
+  return d.withdrawn;
 }

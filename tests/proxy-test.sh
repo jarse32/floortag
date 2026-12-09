@@ -441,6 +441,18 @@ JAR="$TMP/trainer"
 [[ $(cget "?eigene=1&video=lfIFpRsE55I") == 200 ]] && expect "Community: eigene Ebene" "d['layer']['id'] == $CID and d['layer']['mine'] and not d['layer']['hidden']"
 cpost "Community zurückziehen"               200 '{"action":"withdraw","video":"lfIFpRsE55I"}'
 [[ $(cget "?id=$CID") == 404 ]] && echo "ok    Zurückgezogen: nicht mehr lesbar" || { echo "FEHLER Community nach Zurückziehen lesbar"; FAILS=$((FAILS+1)); }
+CPL='{"id":"CommPlayl-01","name":"Überzahl","items":[{"id":"aaaaaaaa","g":58668,"v":"lfIFpRsE55I","s":10,"e":20,"code":"Tor BAL","labels":[["Spielstand","1:0"],["Spieler","#7 Spieler Heim 7"]],"note":"Spieler Heim 7"}]}'
+cpost "Community-Playlist veröffentlichen"  200 "{\"action\":\"publish_playlist\",\"playlist_id\":\"CommPlayl-01\",\"data\":$CPL}"
+CPID=$(json "d['id']")
+[[ $(cget "?eigene_playlist=CommPlayl-01") == 200 ]] && expect "Community-Playlist: eigene Veröffentlichung" "d['playlist']['id'] == $CPID and d['playlist']['mine']"
+JAR="$TMP/fremd"
+cpost "Community-Playlist ohne Anmeldung"   401 "{\"action\":\"publish_playlist\",\"playlist_id\":\"CommPlayl-01\",\"data\":$CPL}"
+[[ $(cget "?playlisten=1") == 200 ]] && expect "Community-Playlisten lesen ohne Anmeldung" "len(d['playlists']) == 1 and d['playlists'][0]['name'] == 'Überzahl' and not d['playlists'][0]['mine'] and 'example.org' not in json.dumps(d)"
+[[ $(cget "?playlist=$CPID") == 200 ]] && expect "Community-Playlist ohne Notiz und Spieler" "d['data']['items'][0]['labels'] == [['Spielstand', '1:0']] and d['data']['items'][0]['note'] == '' and 'Spieler Heim' not in json.dumps(d, ensure_ascii=False)"
+cpost "Community-Playlist melden"           200 "{\"action\":\"report\",\"kind\":\"playlist\",\"id\":$CPID,\"reason\":\"other\",\"text\":\"Test\"}"
+JAR="$TMP/trainer"
+cpost "Community-Playlist zurückziehen"     200 '{"action":"withdraw_playlist","playlist_id":"CommPlayl-01"}'
+[[ $(cget "?playlist=$CPID") == 404 ]] && echo "ok    Community-Playlist zurückgezogen" || { echo "FEHLER Community-Playlist nach Zurückziehen lesbar"; FAILS=$((FAILS+1)); }
 
 
 check "Budget erschöpft"           429 - "/api/game.php?id=556"

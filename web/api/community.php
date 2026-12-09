@@ -11,6 +11,14 @@
  *   { action: publish, video, game_id, data }   → { id, version, updated, tags, goals }   nur angemeldet
  *   { action: withdraw, video }                  → { withdrawn: bool }                     nur angemeldet
  *   { action: report, id, version, reason, text, contact? }   → { reported: true }  auch ohne Anmeldung; Mail an den Betreiber
+ *
+ * Community-Playlisten (gefilterte Kopie einer eigenen Playlist):
+ * GET ?playlisten=1             → { playlists: [{ id, name, version, updated, items, games, teams, mine }] }   neueste zuerst (höchstens 100)
+ * GET ?playlist=N               → { …, data: { id, name, items } }   (404: keine)
+ * GET ?eigene_playlist=PL       → { playlist: { …, hidden, data } | null }   nur angemeldet, PL = ID der eigenen Playlist
+ * POST { action: publish_playlist, playlist_id, data }   → { id, version, updated, items }   nur angemeldet
+ * POST { action: withdraw_playlist, playlist_id }        → { withdrawn: bool }              nur angemeldet
+ * POST { action: report, kind: playlist, id, reason, text, contact? }   → { reported: true }
  */
 
 require_once __DIR__ . '/lib/auth.php';
@@ -50,7 +58,15 @@ function community_notify(array $r): void {
         . 'Kontakt: ' . ($r['contact'] ?? 'keine Angabe') . "\n\n"
         . "Ansehen: $base/szenen.html?spiel={$r['game_id']}&video={$r['video_id']}&community={$r['layer_id']}\n"
         . "Ausblenden: php lib/community-admin.php hide {$r['layer_id']} (im Ordner api/)\n";
-    try { ft_send_mail($to, "FloorTag: Meldung {$r['id']} zu Community-Tags", $text); }
+    if (isset($r['playlist'])) {
+        $text = "Neue Meldung zu einer Community-Playlist in FloorTag.\n\n"
+            . "Meldung: p{$r['id']}\nPlaylist: {$r['playlist']} („{$r['name']}“), Version {$r['version']}\n"
+            . "Grund: {$reasons[$r['reason']]}\n\n{$r['text']}\n\n"
+            . 'Kontakt: ' . ($r['contact'] ?? 'keine Angabe') . "\n\n"
+            . "Ansehen: $base/szenen.html?cpl={$r['playlist']}\n"
+            . "Ausblenden: php lib/community-admin.php hide p{$r['playlist']} (im Ordner api/)\n";
+    }
+    try { ft_send_mail($to, isset($r['playlist']) ? "FloorTag: Meldung p{$r['id']} zu einer Community-Playlist" : "FloorTag: Meldung {$r['id']} zu Community-Tags", $text); }
     catch (Throwable $e) { error_log('FloorTag community: Mail zur Meldung ' . $r['id'] . ' nicht verschickt: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
 
@@ -65,6 +81,18 @@ try {
             if ($uid === null) respond(401, ['error' => 'Bitte melde dich an.']);
             if (!ft_community_video_ok($_GET['video'] ?? null)) respond(400, ['error' => 'Ungültiges Video.']);
             respond(200, ['layer' => ft_community_mine($db, $uid, $_GET['video'])]);
+        }
+        if (isset($_GET['playlisten'])) respond(200, ['playlists' => ft_community_playlists($db, $uid)]);
+        if (isset($_GET['playlist'])) {
+            $id = ctype_digit((string) $_GET['playlist']) && strlen((string) $_GET['playlist']) <= 12 ? (int) $_GET['playlist'] : 0;
+            $row = $id ? ft_community_playlist_get($db, $id, $uid) : null;
+            if (!$row) respond(404, ['error' => 'Diese Community-Playlist gibt es nicht (mehr).']);
+            respond(200, $row);
+        }
+        if (isset($_GET['eigene_playlist'])) {
+            if ($uid === null) respond(401, ['error' => 'Bitte melde dich an.']);
+            if (!preg_match('/^[\w-]{12}$/', (string) $_GET['eigene_playlist'])) respond(400, ['error' => 'Ungültige Playlist.']);
+            respond(200, ['playlist' => ft_community_playlist_mine($db, $uid, $_GET['eigene_playlist'])]);
         }
         if (isset($_GET['spiele'])) {
             $ids = array_slice(explode(',', (string) $_GET['spiele']), 0, 100);
@@ -93,6 +121,11 @@ try {
     if ($action === 'report') {
         if (!ft_take_budget($db, 'community-report', COMMUNITY_REPORTS_PER_MIN)) respond(429, ['error' => 'Gerade kommen sehr viele Meldungen an. Bitte versuch es in einer Minute noch einmal.']);
         $id = is_int($in->id ?? null) ? $in->id : 0;
+        if (($in->kind ?? null) === 'playlist') {
+            $r = ft_community_playlist_report($db, $id, (string) ($in->reason ?? ''), is_string($in->text ?? null) ? $in->text : '', is_string($in->contact ?? null) ? $in->contact : null);
+            community_notify($r);
+            respond(200, ['reported' => true]);
+        }
         $r = ft_community_report($db, $id, is_int($in->version ?? null) ? $in->version : 0, (string) ($in->reason ?? ''),
             is_string($in->text ?? null) ? $in->text : '', is_string($in->contact ?? null) ? $in->contact : null);
         community_notify($r);
@@ -100,6 +133,12 @@ try {
     }
 
     if ($uid === null) respond(401, ['error' => 'Zum Veröffentlichen musst du angemeldet sein.']);
+    if ($action === 'publish_playlist' || $action === 'withdraw_playlist') {
+        $pid = $in->playlist_id ?? null;
+        if (!is_string($pid) || !preg_match('/^[\w-]{12}$/', $pid)) respond(400, ['error' => 'Ungültige Playlist.']);
+        if (!ft_take_budget($db, "community:$uid", COMMUNITY_WRITES_PER_MIN)) respond(429, ['error' => 'Gerade wird sehr viel veröffentlicht. Bitte versuch es gleich noch einmal.']);
+        respond(200, $action === 'publish_playlist' ? ft_community_playlist_publish($db, $uid, $pid, $in->data ?? null) : ['withdrawn' => ft_community_playlist_withdraw($db, $uid, $pid)]);
+    }
     $video = $in->video ?? null;
     if (!ft_community_video_ok($video)) respond(400, ['error' => 'Ungültiges Video.']);
     if (!ft_take_budget($db, "community:$uid", COMMUNITY_WRITES_PER_MIN)) respond(429, ['error' => 'Gerade wird sehr viel veröffentlicht. Bitte versuch es gleich noch einmal.']);

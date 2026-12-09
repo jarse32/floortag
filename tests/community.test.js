@@ -63,3 +63,20 @@ test('Community-Ebene als Tag-Ebene: Spieler leer, Kommentar leer, Aufstellungen
   assert.equal(t.tags.find(x => x.id === 't2').place, 'center');
   assert.equal(t.tags.find(x => x.id === 't1').place, null);
 });
+
+test('Community-Playlist: ohne Notizen und ohne Labels mit Personen, eigene Playlist bleibt', async () => {
+  const { communityPlaylist } = await import('../web/js/community.js');
+  const pl = { id: 'Abcdefghij-_', name: 'Überzahl', created: 'x', updated: 'y', items: [{
+    id: 'aaaaaaaa', g: 58668, v: 'lfIFpRsE55I', s: 10, e: 20, code: 'Tor BAL', side: 'home', kind: 'goal', team: 'Baltic Storms',
+    labels: [['Spielstand', '1:0'], ['Spieler', '#7 Spieler Heim 7'], ['Vorlage', '#9'], ['Auf dem Feld BAL', '#7 #9'], ['Torhüter', '#1'],
+      ['Torhüter raus', 'BAL'], ['Spieler TVEH', '#12'], ['Gegenspieler', '#3'], ['Kommentar', 'gut'], ['Stärke', '5 gegen 4']],
+    vocab: ['fb:origin.transition', 'Spieler'], note: 'Spieler Heim 7 besser staffeln', ev: 9001, tag: null
+  }] };
+  const c = communityPlaylist(pl);
+  assert.deepEqual(c.items[0].labels, [['Spielstand', '1:0'], ['Torhüter raus', 'BAL'], ['Stärke', '5 gegen 4']]);
+  assert.equal(c.items[0].note, '');
+  assert.deepEqual(c.items[0].vocab, ['fb:origin.transition']);
+  assert.ok(!JSON.stringify(c).includes('Spieler Heim'));
+  assert.equal(pl.items[0].note, 'Spieler Heim 7 besser staffeln');
+  assert.equal(communityPlaylist({ id: 'kaputt' }), null);
+});

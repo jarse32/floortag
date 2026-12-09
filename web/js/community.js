@@ -6,6 +6,8 @@
 // Der Server filtert mit derselben Whitelist noch einmal (web/api/lib/community.php, ft_community_clean).
 // Ändert sich hier etwas, dort mitziehen.
 
+import { cleanPlaylist } from './playlist.js';
+
 export const COMMUNITY_CODES = ['shot', 'penalty_shot', 'faceoff', 'free_hit', 'turnover', 'counter', 'empty_net'];
 const TOKEN = /^[a-z0-9_]{1,24}$/; // Ergebnis und Ort sind feste Schlüssel aus dem Katalog
 const TERM = /^fb:[a-z0-9_.]{1,80}$/; // Begriffe aus dem Open Floorball Vocabulary
@@ -107,3 +109,19 @@ export const REPORT_REASONS = [
   ['abuse', 'Beleidigend oder rechtswidrig'],
   ['other', 'Etwas anderes']
 ];
+
+// ===== Community-Playlisten =====
+// Veröffentlicht wird eine gefilterte Kopie der eigenen Playlist; die eigene bleibt unverändert.
+// Weg fallen Notizen und alle Labels mit Personen (Spieler, Gegenspieler, Vorlage, Torhüter, Aufstellung, Kommentar).
+// Gleiche Regel im Server (ft_community_playlist_clean).
+export const PERSON_LABEL = /^(?:Spieler|Gegenspieler|Vorlage|Auf dem Feld|Kommentar)|^Torhüter$/;
+export function communityPlaylist(pl) {
+  const c = cleanPlaylist(pl);
+  if (!c) return null;
+  return {
+    id: c.id, name: c.name,
+    items: c.items.map(x => ({
+      ...x, labels: x.labels.filter(([k]) => !PERSON_LABEL.test(k)), vocab: x.vocab.filter(v => TERM.test(v)), note: ''
+    }))
+  };
+}
