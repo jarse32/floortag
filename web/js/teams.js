@@ -5,6 +5,8 @@
 import { esc } from './format.js';
 import { fetchUser, rememberReturn } from './account.js';
 import { gameUrl } from './scenelink.js';
+import { fetchSharedList } from './cloud.js';
+const STAGES = ['Video', 'Sync', 'Tags', 'Vollständig analysiert']; // wie in progress.js
 
 const API = 'api/teams.php';
 const body = document.getElementById('teamsBody');
@@ -13,6 +15,7 @@ const dateDe = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLoca
 
 let teams = [];
 let mySyncs = []; // dem eigenen Account zugeordnete veröffentlichte Syncs
+let shared = [];  // im Team freigegebene Stände (Schritt 5b)
 let me = null;              // angemeldeter Account oder null
 let invite = null;          // { code, team: { name, role } } solange eine Einladung offen ist
 const fresh = {};           // Team-ID → gerade erzeugter Link (nur in dieser Ansicht sichtbar)
@@ -67,6 +70,24 @@ function syncsHtml(list, empty) {
   return `<ul class="team-syncs">${list.map(s => `<li><a href="${esc(gameUrl(s.game_id, s.video_id))}">${s.home && s.guest ? `${esc(s.home)} – ${esc(s.guest)}` : `Spiel ${s.game_id}`}</a>
     <span class="note">${date(s.date)}${s.result ? esc(s.result) + ' · ' : ''}Version ${s.version}</span></li>`).join('')}</ul>`;
 }
+// Im Team freigegebene Stände: öffnen auf der Szenen-Seite (nur lesen), wer freigegeben hat nur als Rolle
+// (Trainer sehen die Adresse ohnehin in der Mitgliederliste)
+function sharedHtml(t) {
+  const list = shared.filter(s => s.team_id === t.id);
+  if (!list.length) return `<p class="note">Noch keine. Im Spiel unter „Im Team teilen“ gibst du deinen Stand mit Tags und Torbeschreibungen für das Team frei.</p>`;
+  const who = s => {
+    if (s.mine) return 'von dir';
+    const m = t.role === 'trainer' && (t.members || []).find(x => x.id === s.von);
+    return m ? `von ${esc(m.email)}` : s.von_rolle === 'trainer' ? 'vom Trainer' : 'von einem Mitglied';
+  };
+  return `<ul class="team-syncs">${list.map(s => {
+    const m = s.meta || {}, p = m.progress || {};
+    const title = m.home && m.guest ? `${esc(m.home)} – ${esc(m.guest)}` : `Spiel ${s.game_id}`;
+    const url = `szenen.html?spiel=${s.game_id}&video=${encodeURIComponent(s.video_id)}&geteilt=${t.id}.${s.von}`;
+    return `<li><a href="${esc(url)}">${title}</a>
+      <span class="note">${m.date ? esc(dateDe(m.date)) + ' · ' : ''}${m.result ? esc(m.result) + ' · ' : ''}${p.stage != null ? `Stufe ${p.stage} · ${esc(STAGES[p.stage] || '')} · ` : ''}${who(s)}</span></li>`;
+  }).join('')}</ul>`;
+}
 const TEAM_SYNCS_EMPTY = 'Noch keine. Im Spiel unter „Veröffentlichen“ gibst du einen Sync dem Team, dann können ihn alle Mitglieder bearbeiten.';
 
 function teamHtml(t) {
@@ -76,6 +97,7 @@ function teamHtml(t) {
     return `<section class="team-card">${head}
       <p class="note">Mitglied seit ${esc(dateDe(t.joined))}. Mitglieder und Einladungen verwalten die Trainer.</p>
       <h3>Syncs des Teams</h3>${syncsHtml(t.syncs, TEAM_SYNCS_EMPTY)}
+      <h3>Geteilte Stände</h3>${sharedHtml(t)}
       <div class="acc-actions"><button class="btn ghost acc-danger" data-act="leave" data-team="${t.id}">Austreten …</button></div>
       ${noteHtml(t.id)}</section>`;
   }
@@ -84,6 +106,7 @@ function teamHtml(t) {
     <h3>Mitglieder</h3>
     <div class="ov-tablewrap"><table class="team-members"><tbody>${t.members.map(m => memberRow(t, m)).join('')}</tbody></table></div>
     <h3>Syncs des Teams</h3>${syncsHtml(t.syncs, TEAM_SYNCS_EMPTY)}
+    <h3>Geteilte Stände</h3>${sharedHtml(t)}
     <h3>Einladen</h3>
     <p class="note">Ein Link für alle, z. B. für die Mannschaftsgruppe. Er gilt 14 Tage und lässt sich jederzeit zurückziehen. Wer beitritt, braucht einen Account.</p>
     <div class="team-row">
@@ -215,6 +238,7 @@ async function init() {
   } catch (e) {
     teams = [];
   }
+  try { shared = (await fetchSharedList()) || []; } catch (e) { shared = []; }
   render();
 }
 

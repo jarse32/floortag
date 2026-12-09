@@ -789,3 +789,5 @@ main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5r
 .ov-cloud { margin: .2rem 0 .7rem; }
 .ov-cloud::before { content: '✓ '; color: var(--pine); }
 .ov-cloud.warn::before { content: none; }
+.ts-teams { display: flex; flex-direction: column; gap: .3rem; margin: .4rem 0; }
+.ts-on { color: var(--pine); }

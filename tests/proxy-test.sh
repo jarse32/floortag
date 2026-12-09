@@ -345,6 +345,26 @@ expect "Konflikt bringt den aktuellen Stand mit" "d['current']['rev'] == 1 and d
 [[ $(stget "?spiel=58668&video=..%2Fx") == 400 ]] && echo "ok    Ungültiges Video: 400" || { echo "FEHLER ungültiges Video"; FAILS=$((FAILS+1)); }
 JAR="$TMP/mitglied"
 [[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Anderer Account sieht den Stand nicht" || { echo "FEHLER fremder Stand sichtbar"; FAILS=$((FAILS+1)); }
+# Freigabe für ein Team (Schritt 5b)
+JAR="$TMP/trainer"
+team "Team für Freigaben"                  200 '{"action":"create","name":"Freigaben"}'
+FTEAM=$(python3 -I -c "import json;print(json.load(open('$TMP/body'))['teams'][0]['id'])")
+team "Einladung für Freigaben"             200 "{\"action\":\"invite\",\"team\":$FTEAM,\"role\":\"member\"}"
+FLINK=$(json "d['link']"); FCODE=${FLINK#*#einladung=}
+TID=$(python3 -I -c "import sqlite3; print(sqlite3.connect('$TMP/floortag.sqlite').execute(\"select id from users where email='trainer@example.org'\").fetchone()[0])")
+stpost "Freigabe ohne Team-ID"               400 "{\"action\":\"share\",$ST}"
+stpost "Stand für das Team freigeben"        200 "{\"action\":\"share\",$ST,\"team_id\":$FTEAM}"
+expect "Haken gesetzt" "d['exists'] and d['teams'] == [{'id': $FTEAM, 'name': 'Freigaben', 'shared': True}]"
+JAR="$TMP/mitglied"
+[[ $(stget "?geteilt=1&team=$FTEAM&von=$TID&spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Vor dem Beitritt nicht lesbar" || { echo "FEHLER Freigabe ohne Mitgliedschaft"; FAILS=$((FAILS+1)); }
+team "Mitglied tritt bei"                  200 "{\"action\":\"join\",\"code\":\"$FCODE\"}"
+[[ $(stget "?geteilt=1") == 200 ]] && expect "Mitglied sieht die Freigabe ohne Adresse" "len(d['shared']) == 1 and d['shared'][0]['von_rolle'] == 'trainer' and d['shared'][0]['meta']['home'] == 'Heim' and 'example.org' not in json.dumps(d)"
+[[ $(stget "?geteilt=1&team=$FTEAM&von=$TID&spiel=58668&video=lfIFpRsE55I") == 200 ]] && expect "Mitglied liest den Stand" "d['tags']['tags'][0]['id'] == 'a' and d['sync']['periods'] == {}"
+stpost "Fremden Stand freigeben geht nicht"  404 "{\"action\":\"share\",$ST,\"team_id\":$FTEAM}"
+JAR="$TMP/trainer"
+stpost "Freigabe zurücknehmen"               200 "{\"action\":\"unshare\",$ST,\"team_id\":$FTEAM}"
+JAR="$TMP/mitglied"
+[[ $(stget "?geteilt=1&team=$FTEAM&von=$TID&spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Nach dem Zurücknehmen nicht mehr lesbar" || { echo "FEHLER Freigabe noch lesbar"; FAILS=$((FAILS+1)); }
 JAR="$TMP/trainer"
 stpost "Stand löschen"                       200 "{\"action\":\"delete\",$ST,\"base_rev\":1}"
 [[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Gelöscht" || { echo "FEHLER nicht gelöscht"; FAILS=$((FAILS+1)); }

@@ -169,6 +169,8 @@ function ft_team_remove(PDO $db, int $userId, int $teamId, int $memberId): void 
             team_fail(409, $self ? 'Du bist der einzige Trainer. Mach erst jemand anderen zum Trainer oder lösch das Team.' : 'Ein Team braucht mindestens einen Trainer.');
         }
         $db->prepare('DELETE FROM team_members WHERE team_id = ? AND user_id = ?')->execute([$teamId, $memberId]);
+        // Wer geht, nimmt seine Freigaben für dieses Team mit (Schritt 5b)
+        $db->prepare('DELETE FROM state_shares WHERE team_id = ? AND user_id = ?')->execute([$teamId, $memberId]);
     });
 }
 

@@ -20,6 +20,7 @@ import { leagueLengths, shouldApplyLeague, applyLeagueLengths, fetchLeagueInfo }
 import { decideOnLoad, adoptPublished, publishSync, fetchPublished, fetchIndex, fetchVersions, fetchProposals, decideProposal, contributionText, setToken, getToken, tokenValid, fetchAccess, assignSync, canEditPublished } from './publish.js';
 import { rememberReturn } from './account.js';
 import { syncGame, schedulePush } from './cloud.js';
+import { mountTeamShare } from './teamsharepanel.js';
 import { onLocalChange } from './storage.js';
 import { toggleLineupPlayer } from './lineups.js';
 import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } from './scenelink.js';
@@ -201,6 +202,7 @@ async function setVideo(id) {
   // Angemeldet: erst den Stand vom Account einmischen, dann Ligalängen und veröffentlichten Sync prüfen,
   // sonst würde auf einem neuen Gerät der veröffentlichte Sync den eigenen vom Account verdrängen
   if (!ui.shared) hadLocal = (await pullFromAccount(id, hadLocal)) ?? hadLocal;
+  teamShare.refresh();
   if (state.videoId !== id) return;
   checkLeague(hadLocal);
   checkPublished(id, hadLocal);
@@ -217,6 +219,11 @@ async function pullFromAccount(id, hadBefore) {
   showToast(hadBefore ? 'Änderungen von deinem Account übernommen.' : 'Deinen Stand vom Account geladen.');
   return hadLocal;
 }
+// Eigenen Stand für Teams freigeben (nur angemeldet, nicht in der geteilten Ansicht)
+const teamShare = mountTeamShare($('#teamShare'), {
+  current: () => (state.game && !ui.shared && !state.sharedView ? { gameId: state.game.id, videoId: state.videoId || 'ohne-video' } : null),
+  toast: showToast
+});
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), ms))]);
 // Jede gespeicherte Änderung geht nach kurzer Pause an den Account (nur angemeldet, nie in der geteilten Ansicht).
 // Kam dabei etwas von einem anderen Gerät dazu, den Stand neu laden.

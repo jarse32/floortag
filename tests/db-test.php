@@ -266,8 +266,37 @@ try {
     try { ft_state_put($db, $sA, 1, 'ohne-video', 0, ['x' => str_repeat('a', STATE_MAX_BYTES)], null, null); check('Zu großer Stand abgelehnt', false); }
     catch (FtStateError $e) { check('Zu großer Stand abgelehnt', $e->status === 413); }
     check('Video-IDs: 11 Zeichen oder ohne-video', ft_state_video_ok('lfIFpRsE55I') && ft_state_video_ok('ohne-video') && !ft_state_video_ok('../x') && !ft_state_video_ok('ohne'));
+    // Freigaben für ein Team (Schritt 5b)
+    $sC = $mk('stand-c@example.org');
+    $tm = ft_team_create($db, $sA, 'Freigabe-Team');
+    ft_team_join($db, $sB, ft_team_invite($db, $sA, $tm, 'member')['code']);
+    $teamsA = ft_state_teams($db, $sA, 58668, 'ohne-video');
+    check('Freigaben: eigene Teams ohne Haken', $teamsA['exists'] && $teamsA['teams'] === [['id' => $tm, 'name' => 'Freigabe-Team', 'shared' => false]]);
+    $fail = function (callable $f): ?int { try { $f(); return null; } catch (FtStateError | FtTeamError $e) { return $e->status; } };
+    check('Nur eigene Stände und nur eigene Teams', $fail(fn() => ft_state_share($db, $sA, 1, 'ohne-video', $tm, true)) === 404
+        && $fail(fn() => ft_state_share($db, $sC, 58668, 'ohne-video', $tm, true)) === 404);
+    ft_state_share($db, $sA, 58668, 'ohne-video', $tm, true);
+    ft_state_share($db, $sA, 58668, 'ohne-video', $tm, true); // zweimal schadet nicht
+    $list = ft_shared_list($db, $sB);
+    check('Mitglied sieht die Freigabe ohne Adresse', count($list) === 1 && $list[0]['von'] === $sA && $list[0]['von_rolle'] === 'trainer' && !$list[0]['mine']
+        && !str_contains(json_encode($list), 'example.org'));
+    check('Mitglied liest den freigegebenen Stand, Fremde nicht', ft_shared_get($db, $sB, $tm, $sA, 58668, 'ohne-video')['sync']->placed->{'11'} === 900
+        && ft_shared_get($db, $sC, $tm, $sA, 58668, 'ohne-video') === null && ft_shared_get($db, $sB, $tm, $sA, 58668, 'lfIFpRsE55I') === null);
+    ft_state_put($db, $sA, 58668, 'ohne-video', 1, json_decode('{"placed":{"11":950}}'), null, null);
+    check('Freigabe ist live: neuer Stand sofort sichtbar', ft_shared_get($db, $sB, $tm, $sA, 58668, 'ohne-video')['sync']->placed->{'11'} === 950);
+    ft_state_share($db, $sB, 58668, 'ohne-video', $tm, false); // fremde Freigabe abschalten geht nicht (nur eigene)
+    check('Nur eigene Freigaben abschaltbar', count(ft_shared_list($db, $sB)) === 1);
+    ft_state_put($db, $sB, 58668, 'ohne-video', 0, json_decode('{"placed":{}}'), null, null);
+    ft_state_share($db, $sB, 58668, 'ohne-video', $tm, true);
+    ft_team_remove($db, $sB, $tm, $sB);
+    check('Wer austritt, nimmt seine Freigaben mit', (int) $db->query("SELECT COUNT(*) FROM state_shares WHERE user_id = $sB")->fetchColumn() === 0 && ft_shared_list($db, $sB) === []);
+    ft_state_delete($db, $sA, 58668, 'ohne-video', 2);
+    check('Stand gelöscht: Freigabe weg', (int) $db->query('SELECT COUNT(*) FROM state_shares')->fetchColumn() === 0);
+    ft_state_put($db, $sA, 58668, 'ohne-video', 0, $layer, null, null);
+    ft_state_share($db, $sA, 58668, 'ohne-video', $tm, true);
     ft_delete_user($db, $sA);
-    check('Account löschen nimmt seine Stände mit', (int) $db->query('SELECT COUNT(*) FROM user_states')->fetchColumn() === 0);
+    check('Account löschen nimmt seine Stände und Freigaben mit', (int) $db->query("SELECT COUNT(*) FROM user_states WHERE user_id = $sA")->fetchColumn() === 0
+        && (int) $db->query('SELECT COUNT(*) FROM state_shares')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

@@ -8,6 +8,12 @@
  * POST { action: put, game_id, video_id, base_rev, sync, tags, meta } → { rev, updated }
  * POST { action: delete, game_id, video_id, base_rev }                → { deleted: true }
  * Passt base_rev nicht: 409 { error, current } mit dem aktuellen Stand (oder null), der Browser führt zusammen.
+ *
+ * Freigaben für Teams (Schritt 5b, nur lesen):
+ * GET  ?freigaben=1&spiel=…&video=…            → { exists, teams: [{ id, name, shared }] }   eigene Teams mit Haken
+ * POST { action: share|unshare, game_id, video_id, team_id }  → wie GET ?freigaben=1
+ * GET  ?geteilt=1                               → { shared: [{ team_id, team_name, von, von_rolle, mine, game_id, video_id, updated, meta }] }
+ * GET  ?geteilt=1&team=…&von=…&spiel=…&video=…  → { game_id, video_id, updated, sync, tags }   (404: nicht freigegeben)
  */
 
 require_once __DIR__ . '/lib/auth.php';
@@ -41,9 +47,18 @@ try {
     $uid = (int) $user['id'];
 
     if ($method === 'GET') {
+        $num = fn($k) => isset($_GET[$k]) && ctype_digit((string) $_GET[$k]) && strlen((string) $_GET[$k]) <= 9 ? (int) $_GET[$k] : null;
+        if (isset($_GET['geteilt']) && !isset($_GET['spiel'])) respond(200, ['shared' => ft_shared_list($db, $uid)]);
         if (!isset($_GET['spiel'])) respond(200, ['states' => ft_states_list($db, $uid)]);
         $g = (string) $_GET['spiel']; $v = (string) ($_GET['video'] ?? '');
         if (!ctype_digit($g) || strlen($g) > 9 || !ft_state_video_ok($v)) respond(400, ['error' => 'Ungültiges Spiel oder Video.']);
+        if (isset($_GET['freigaben'])) respond(200, ft_state_teams($db, $uid, (int) $g, $v));
+        if (isset($_GET['geteilt'])) {
+            $team = $num('team'); $von = $num('von');
+            $row = $team && $von ? ft_shared_get($db, $uid, $team, $von, (int) $g, $v) : null;
+            if (!$row) respond(404, ['error' => 'Dieser Stand ist für dich nicht (mehr) freigegeben.']);
+            respond(200, $row);
+        }
         $row = ft_state_get($db, $uid, (int) $g, $v);
         if (!$row) respond(404, ['error' => 'Für dieses Spiel gibt es keinen Stand am Account.']);
         respond(200, $row);
@@ -57,9 +72,16 @@ try {
     $layers = json_decode((string) $raw); // Ebenen als Objekte, damit {} nicht zu [] wird
     if (!is_array($in) || !is_object($layers)) respond(400, ['error' => 'Ungültige Anfrage.']);
     $g = $in['game_id'] ?? null; $v = (string) ($in['video_id'] ?? ''); $base = $in['base_rev'] ?? null;
-    if (!is_int($g) || $g <= 0 || $g > 999999999 || !ft_state_video_ok($v) || !is_int($base) || $base < 0) respond(400, ['error' => 'Ungültiges Spiel, Video oder Revision.']);
+    $needsRev = in_array($in['action'] ?? null, ['put', 'delete'], true); // Freigaben brauchen keine Revision
+    if (!is_int($g) || $g <= 0 || $g > 999999999 || !ft_state_video_ok($v) || ($needsRev && (!is_int($base) || $base < 0))) respond(400, ['error' => 'Ungültiges Spiel, Video oder Revision.']);
     if (!ft_take_budget($db, "states:$uid", STATES_WRITES_PER_MIN)) respond(429, ['error' => 'Gerade wird sehr viel gespeichert. Der Abgleich versucht es gleich noch einmal.']);
 
+    if (in_array($in['action'] ?? null, ['share', 'unshare'], true)) {
+        $team = $in['team_id'] ?? null;
+        if (!is_int($team) || $team <= 0) respond(400, ['error' => 'Ungültiges Team.']);
+        ft_state_share($db, $uid, $g, $v, $team, $in['action'] === 'share');
+        respond(200, ft_state_teams($db, $uid, $g, $v));
+    }
     $res = match ($in['action'] ?? null) {
         'put' => ft_state_put($db, $uid, $g, $v, $base, $layers->sync ?? null, $layers->tags ?? null, $layers->meta ?? null),
         'delete' => ft_state_delete($db, $uid, $g, $v, $base),
@@ -67,7 +89,7 @@ try {
     };
     if (array_key_exists('conflict', $res)) respond(409, ['error' => 'Der Stand am Account hat sich inzwischen geändert.', 'current' => $res['conflict']]);
     respond(200, $res);
-} catch (FtStateError $e) {
+} catch (FtStateError | FtTeamError $e) {
     respond($e->status, ['error' => $e->getMessage()]);
 } catch (Throwable $e) {
     error_log('FloorTag states: ' . get_class($e) . ' ' . $e->getMessage());

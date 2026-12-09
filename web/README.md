@@ -15,7 +15,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `api/sync.php` – veröffentlichte Syncs pro Video mit Versionen, Vorschlägen und Bearbeitungsschlüssel (Datenbank)
 - `api/auth.php` – Accounts: Link anfordern, Code einlösen, Session-Cookie, Abmelden, Löschen
 - `api/teams.php` – Teams: anlegen, umbenennen, löschen, Einladungslinks, beitreten, Rollen, austreten
-- `api/states.php` – eigener Stand am Account (Sync, Tags, Eckdaten je Spiel und Video) mit Revision für den Abgleich
+- `api/states.php` – eigener Stand am Account (Sync, Tags, Eckdaten je Spiel und Video) mit Revision für den Abgleich; Freigaben für Teams (`share`/`unshare`, `?geteilt=1`)
 - `api/status.php` – Zustand von Datenbank und Schema (nach jedem Deploy aufrufen)
 - `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `access.php` (wer darf welchen Sync bearbeiten), `states.php` (Stände am Account), `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
 - `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.3.1`
@@ -33,6 +33,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `js/help.js` – Anleitung je Modus (Texte, einmalig automatisch)
 - `js/cloudmerge.js` – Abgleich des eigenen Stands zwischen Geräten (Dreiwege pro Eintrag, ohne DOM)
 - `js/cloud.js` – Abgleich mit `api/states.php`: beim Öffnen eines Spiels, nach dem Speichern, in Übersicht und Szenen
+- `js/teamsharepanel.js` – Bereich „Im Team teilen“ in der Spielansicht
 - `js/account.js` – Account: Abfrage und Aktionen über `api/auth.php`, Knopf „Account“ in den Kopfzeilen (`[data-account]`, nur angemeldet)
 - `js/overview.js` – Übersichtsseite
 - `js/schedule.js` – Spielplan nach Spieltagen (Gruppieren, Startspieltag)

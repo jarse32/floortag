@@ -161,5 +161,21 @@ function ft_migrations(): array {
                 FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
             ){table}'));
         },
+
+        // 7: Eigenen Stand eines Spiels für ein Team freigeben (nur lesen). Fällt mit dem Stand, dem Account
+        // oder dem Team weg; wer austritt, nimmt seine Freigaben mit (ft_team_remove).
+        7 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE state_shares (
+                user_id {ref} NOT NULL,
+                game_id INTEGER NOT NULL,
+                video_id VARCHAR(11){bin} NOT NULL,
+                team_id {ref} NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                PRIMARY KEY (user_id, game_id, video_id, team_id),
+                FOREIGN KEY (user_id, game_id, video_id) REFERENCES user_states (user_id, game_id, video_id) ON DELETE CASCADE,
+                FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX state_shares_team ON state_shares (team_id)');
+        },
     ];
 }

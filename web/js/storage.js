@@ -102,24 +102,32 @@ export function pickVideo({ forced = null, choice = null, smId = null, own = [],
 
 // Liefert true, wenn es für dieses Spiel und Video einen eigenen Sync-Stand gab
 export function restore() {
+  let sync = null, tags = null;
+  try { const raw = localStorage.getItem(storageKey()); if (raw) sync = JSON.parse(raw); } catch (e) { /* ignorieren */ }
+  try { const raw = localStorage.getItem(tagKey()); if (raw) tags = JSON.parse(raw); } catch (e) { /* ignorieren */ }
+  restoreFrom(sync, tags);
+  return !!sync;
+}
+
+// Gespeicherte Felder der Sync-Ebene (wie save() sie schreibt); nur diese übernimmt restoreFrom
+const SYNC_FIELDS = ['periods', 'placed', 'anchors', 'missing', 'gsFix', 'ppStart', 'periodLen', 'otLen', 'pauseLen', 'ppDelay',
+  'leadIn', 'leadOut', 'fps', 'edlScope', 'counterLen', 'kleinfeld', 'includePenalties', 'chapterPowerplay', 'chapterTags', 'hideYouth',
+  'shotDir', 'syncSource', 'lengthSource'];
+// Stand aus Sync- und Tag-Ebene in den Zustand holen (eigener Stand aus localStorage oder ein im Team freigegebener)
+export function restoreFrom(sync, tags) {
   state.periods = {}; state.placed = {}; state.anchors = {}; state.missing = {}; state.gsFix = {}; state.ppStart = {}; state.tags = []; state.complete = {}; state.lineups = {}; state.goalDesc = {}; state.shotDir = {};
   state.syncSource = null; state.lengthSource = null;
-  let hadLocal = false;
-  try {
-    const raw = localStorage.getItem(storageKey());
-    hadLocal = !!raw;
-    if (raw) { const { tags, ...rest } = JSON.parse(raw); Object.assign(state, rest); sanitizeSettings(); }
-    const rawTags = localStorage.getItem(tagKey());
-    if (rawTags) {
-      const d = JSON.parse(rawTags);
-      // Früher nur die Tag-Liste, jetzt { tags, complete }
-      state.tags = Array.isArray(d) ? d : d.tags || [];
-      state.complete = Array.isArray(d) ? {} : d.complete || {};
-      state.lineups = Array.isArray(d) ? {} : d.lineups || {};
-      state.goalDesc = Array.isArray(d) ? {} : d.goalDesc || {};
-    }
-  } catch (e) { /* ignorieren */ }
-  return hadLocal;
+  if (sync && typeof sync === 'object') {
+    for (const k of SYNC_FIELDS) if (sync[k] !== undefined) state[k] = sync[k];
+    sanitizeSettings();
+  }
+  if (tags) {
+    // Früher nur die Tag-Liste, jetzt { tags, complete, lineups, goalDesc }
+    state.tags = Array.isArray(tags) ? tags : tags.tags || [];
+    state.complete = Array.isArray(tags) ? {} : tags.complete || {};
+    state.lineups = Array.isArray(tags) ? {} : tags.lineups || {};
+    state.goalDesc = Array.isArray(tags) ? {} : tags.goalDesc || {};
+  }
 }
 
 // Einstellungen auf gültige Werte bringen (z. B. nach einem leeren Eingabefeld in einer älteren Version).

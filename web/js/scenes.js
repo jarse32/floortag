@@ -3,7 +3,7 @@
 // Pro Spiel wird der Stand in den globalen Zustand geladen und mit buildClips ausgewertet, ein Spiel nach dem anderen.
 import { state } from './state.js';
 import { prepareGame, findEvent } from './game.js';
-import { restore, applySyncFile } from './storage.js';
+import { restore, restoreFrom, applySyncFile } from './storage.js';
 import { buildClips } from './export.js';
 import { goalSituations } from './stats.js';
 import { applyLeagueLengths, leagueLengths } from './leagueinfo.js';
@@ -142,13 +142,20 @@ const DEFAULTS = Object.fromEntries(SETTINGS.map(k => [k, state[k]]));
 
 // Lädt ein Spiel mit eigenem Stand (aus diesem Browser) oder veröffentlichtem Sync; speichert nie etwas
 // Mit entry (aus dem Teilen-Link eines Teams) gilt allein der Stand aus dem Link, der eigene bleibt unberührt.
-export function loadGameState(data, video, { pub = null, league = null, entry = null } = {}) {
+// Mit team ({ sync, tags }, im Team freigegebener Stand eines anderen Accounts) gilt dieser, Jugendspieler nur mit Nummer.
+export function loadGameState(data, video, { pub = null, league = null, entry = null, team = null } = {}) {
   prepareGame(data);
   Object.assign(state, DEFAULTS);
   state.videoId = video;
   state.sharedView = true; // Schutz: save() und saveTags() schreiben in diesem Zustand nicht
   if (league) applyLeagueLengths(leagueLengths(league));
   if (entry) { applyTeamEntry(entry, pub); return hasSyncData() ? 'shared' : null; }
+  if (team) {
+    restoreFrom(team.sync, team.tags);
+    if (!state.lengthSource && league) applyLeagueLengths(leagueLengths(league));
+    state.hideYouth = true;
+    return hasSyncData() ? 'team' : null;
+  }
   restore();
   const source = hasSyncData() ? 'own' : pub ? 'published' : null;
   if (source === 'published') applySyncFile(pub);

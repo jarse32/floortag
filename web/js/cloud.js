@@ -171,3 +171,34 @@ export async function removeEverywhere(gameId, videoId) {
   if (!user) return;
   await syncGame(gameId, videoId);
 }
+
+// ===== Freigaben für Teams (Schritt 5b, nur lesen) =====
+
+// Eigene Teams mit Haken, ob dieser Stand für sie freigegeben ist: { exists, teams: [{ id, name, shared }] }
+export async function fetchShareTeams(gameId, videoId) {
+  const { status, d } = await api('GET', null, `?freigaben=1&spiel=${gameId}&video=${encodeURIComponent(videoId || 'ohne-video')}`);
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return d;
+}
+// Freigabe ein- oder ausschalten. Vorher abgleichen, damit der Stand am Account liegt und aktuell ist.
+export async function setShare(gameId, videoId, teamId, on) {
+  const v = videoId || 'ohne-video';
+  if (on) await syncGame(gameId, v);
+  const { status, d } = await api('POST', { action: on ? 'share' : 'unshare', game_id: gameId, video_id: v, team_id: teamId });
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return d;
+}
+// Alle Stände, die in deinen Teams freigegeben sind (auch deine eigenen, mine: true); null ohne Anmeldung
+export async function fetchSharedList() {
+  if (!(await cloudUser())) return null;
+  const { status, d } = await api('GET', null, '?geteilt=1');
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return d.shared || [];
+}
+// Ein freigegebener Stand: { sync, tags, updated } oder null, wenn er nicht (mehr) freigegeben ist
+export async function fetchSharedState(teamId, von, gameId, videoId) {
+  const { status, d } = await api('GET', null, `?geteilt=1&team=${teamId}&von=${von}&spiel=${gameId}&video=${encodeURIComponent(videoId)}`);
+  if (status === 404) return null;
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return d;
+}

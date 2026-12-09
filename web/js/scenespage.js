@@ -1,7 +1,7 @@
 // ===== Seite „Szenen“: Szenen eines Teams über alle Spiele einer Liga =====
 // Nur gesyncte Szenen: eigener Stand in diesem Browser (mit Tags) oder veröffentlichter Sync (ohne Tags).
 // Es wird nichts gespeichert außer der zuletzt gewählten Liga und dem Team.
-import { syncAll } from './cloud.js';
+import { syncAll, fetchSharedList, fetchSharedState } from './cloud.js';
 import { state } from './state.js';
 import { fmt, esc } from './format.js';
 import { SCENE_GROUPS, PERSON_ROLES, catLabel, collectScenes, countByCat, loadGameState, sideOf, teamsOf, hasSyncData, playersOf, matchesPlayer, matchesVocab, countVocab, VOCAB_FILTER_FACETS } from './scenes.js';
@@ -85,6 +85,7 @@ function updateUrl() {
   if (view.single) {
     url.searchParams.set('spiel', view.single.g.id);
     url.searchParams.set('video', view.single.video);
+    if (view.single.fromTeam) url.searchParams.set('geteilt', `${view.single.fromTeam.team}.${view.single.fromTeam.von}`);
   } else if ($('#leagueSelect').value) url.searchParams.set('liga', $('#leagueSelect').value);
   if (view.team) url.searchParams.set('team', view.team);
   if (view.filter.size) url.searchParams.set('filter', [...view.filter].join(','));
@@ -158,6 +159,7 @@ async function loadTeam(team) {
   const local = shared ? new Map() : scanLocal();
   const entries = new Map(shared ? shared.gs.map(e => [Number(e.g), e]) : []);
   const pubByGame = new Map();
+  const teamByGame = shared ? new Map() : await teamStates();
   if (!shared) try {
     for (const [video, entry] of Object.entries(await fetchIndex() || {})) {
       const prev = pubByGame.get(entry.game_id);
@@ -168,8 +170,11 @@ async function loadTeam(team) {
     const mine = local.get(Number(g.id)) || [];
     const own = mine.find(x => x.synced) || null;
     const pub = pubByGame.get(Number(g.id)) || null, entry = entries.get(Number(g.id)) || null;
-    const source = shared ? (entry ? 'shared' : null) : own ? 'own' : pub ? 'published' : null;
-    return { ...g, side: sideOf(g, team), own, pub, entry, tags: Math.max(0, ...mine.map(x => x.tags)), source, scenes: 0, error: null };
+    const fromTeam = teamByGame.get(Number(g.id)) || null;
+    // Reihenfolge: eigener Stand mit Tags, im Team freigegebener Stand, eigener Sync ohne Tags, veröffentlichter Sync
+    const ownTags = own ? own.tags > 0 : false;
+    const source = shared ? (entry ? 'shared' : null) : own && (ownTags || !fromTeam) ? 'own' : fromTeam ? 'team' : pub ? 'published' : null;
+    return { ...g, side: sideOf(g, team), own, pub, entry, fromTeam, tags: Math.max(0, ...mine.map(x => x.tags)), source, scenes: 0, error: null };
   }).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   view.scenes = [];
   document.querySelector('.sc-tabs').hidden = false;
@@ -180,14 +185,16 @@ async function loadTeam(team) {
   for (const [n, g] of todo.entries()) {
     $('#loadNote').textContent = `Szenen werden geladen … ${n} von ${todo.length} Spielen`;
     try {
-      const entry = g.entry;
-      const video = entry ? entry.vid : g.own ? g.own.video : g.pub.video;
+      const entry = g.entry, ft = g.source === 'team' ? g.fromTeam : null;
+      const video = entry ? entry.vid : ft ? ft.video_id : g.own ? g.own.video : g.pub.video;
       const data = await getJson(`api/game.php?id=${encodeURIComponent(g.id)}`);
+      const teamState = ft ? await fetchSharedState(ft.team_id, ft.von, g.id, ft.video_id) : null;
+      if (ft && !teamState) throw new Error('Die Freigabe wurde gerade zurückgenommen.');
       // Veröffentlichter Sync: im Teilen-Link die genannte Version, sonst die neueste
-      const needPub = entry ? !entry.s && entry.pv : !g.own;
+      const needPub = entry ? !entry.s && entry.pv : g.source === 'published';
       const res = needPub ? (await fetchPublished(video, entry ? entry.pv : undefined)) || {} : {};
       if (run !== view.run) return; // inzwischen ein anderes Team gewählt
-      loaded.push({ g, data, pub: res.sync || null, pubVersion: res.version || null, video, entry });
+      loaded.push({ g, data, pub: res.sync || null, pubVersion: res.version || null, video, entry, team: teamState });
     } catch (e) { g.error = e.message; }
   }
   if (run !== view.run) return;
@@ -218,7 +225,30 @@ async function loadTeam(team) {
 }
 // Ein geladenes Spiel in den Zustand holen (ohne await, siehe loadTeam); gibt die Quelle zurück
 function loadLoaded(x) {
-  return loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league, entry: x.entry });
+  return loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league, entry: x.entry, team: x.team });
+}
+
+// ===== Im Team freigegebene Stände (Etappe 4, Schritt 5b) =====
+// Spalte „Sync“: Team und ob der Stand vom Trainer stammt (Einzelspiel: Name aus view.single)
+function teamCell(g) {
+  const ft = g.fromTeam, name = ft ? ft.team_name : (view.single && view.single.teamState && view.single.teamState.name) || 'deinem Team';
+  return `aus „${esc(name)}“${ft && ft.von_rolle === 'trainer' ? ' (Trainer)' : ''}`;
+}
+let sharedListPromise = null;
+function sharedList() {
+  sharedListPromise ||= fetchSharedList().catch(() => null);
+  return sharedListPromise;
+}
+// Map Spiel-ID → bester freigegebener Stand eines anderen Teammitglieds (Trainer vor Mitglied, dann der neueste)
+async function teamStates() {
+  const map = new Map();
+  for (const s of (await sharedList()) || []) {
+    if (s.mine) continue;
+    const prev = map.get(s.game_id);
+    const better = !prev || (s.von_rolle === 'trainer' && prev.von_rolle !== 'trainer') || (s.von_rolle === prev.von_rolle && s.updated > prev.updated);
+    if (better) map.set(s.game_id, s);
+  }
+  return map;
 }
 
 // ===== Teilen-Link eines Teams =====
@@ -249,8 +279,8 @@ async function shareSelection() {
   let payload, games = 1;
   if (view.single) {
     // Einzelspiel: wie „Link teilen“ in der Spielansicht; der Stand des Spiels ist geladen
-    const { data, video, pub, league, shared } = view.single;
-    loadGameState(data, video, { pub, league });
+    const { data, video, pub, league, shared, teamState } = view.single;
+    loadGameState(data, video, { pub, league, team: teamState });
     if (shared) applySharePayload(shared);
     payload = buildSharePayload();
   } else {
@@ -284,7 +314,7 @@ async function shareSelection() {
 // ?spiel=58668&video=… zeigt nur dieses Spiel, z. B. aus „Präsentieren“ in der Spielansicht.
 // Mit #ft=… (Teilen-Link) gilt der Stand aus dem Link, mit Tags; sonst der eigene Stand, sonst der veröffentlichte Sync.
 // Gespeichert wird dabei nichts (loadGameState setzt sharedView).
-async function loadSingle(id, video, shared, team) {
+async function loadSingle(id, video, shared, team, fromTeam = null) {
   showError('');
   $('#leagueLabel').hidden = true;
   $('#loadNote').textContent = 'Spiel wird geladen …';
@@ -296,8 +326,15 @@ async function loadSingle(id, video, shared, team) {
   if (!video) { showError('Zu diesem Spiel kenne ich kein Video. Öffne es zuerst in der Spielansicht.'); $('#loadNote').textContent = ''; return; }
   let league = null, pub = null;
   try { league = await fetchLeagueInfo(data.league_id); } catch (e) { /* Standardlängen */ }
-  if (!shared) { try { pub = ((await fetchPublished(video)) || {}).sync || null; } catch (e) { /* ohne veröffentlichten Sync */ } }
-  view.single = { g, data, video, shared, pub, league };
+  // Im Team freigegebener Stand (?geteilt=<Team>.<Account>): gilt statt des eigenen
+  let teamState = null;
+  if (fromTeam && !shared) {
+    try { teamState = await fetchSharedState(fromTeam.team, fromTeam.von, id, video); } catch (e) { /* unten gemeldet */ }
+    if (!teamState) showError('Dieser Stand ist für dich nicht (mehr) freigegeben. Du siehst deinen eigenen bzw. den veröffentlichten.');
+    else teamState.name = ((await sharedList()) || []).find(s => s.team_id === fromTeam.team && s.von === fromTeam.von && s.game_id === id)?.team_name || 'deinem Team';
+  }
+  if (!shared && !teamState) { try { pub = ((await fetchPublished(video)) || {}).sync || null; } catch (e) { /* ohne veröffentlichten Sync */ } }
+  view.single = { g, data, video, shared, pub, league, teamState, fromTeam: teamState ? fromTeam : null };
   const back = `./?spiel=${encodeURIComponent(g.id)}&video=${encodeURIComponent(video)}${shared ? location.hash : ''}`;
   $('#singleGame').hidden = false;
   $('#singleGame').innerHTML = `<strong>${esc(g.home)} <span class="score">${esc(g.result)}</span> ${esc(g.guest)}</strong> · ${esc(date(g.date))}
@@ -307,19 +344,20 @@ async function loadSingle(id, video, shared, team) {
   selectSingleTeam([g.home, g.guest].includes(team) ? team : g.home);
 }
 function selectSingleTeam(team) {
-  const { g, data, video, shared, pub, league } = view.single;
+  const { g, data, video, shared, pub, league, teamState } = view.single;
   if (team !== view.team && view.team != null) view.player = null; // anderes Team, andere Spieler
   view.team = team; view.current = null; view.playAll = false;
   $('#teamSelect').value = team;
   const side = sideOf(g, team), opp = side === 'home' ? g.guest : g.home;
   let source = null;
   try {
-    source = loadGameState(data, video, { pub, league });
+    source = loadGameState(data, video, { pub, league, team: teamState });
     if (shared) { applySharePayload(shared); source = 'shared'; }
   } catch (e) { showError(`Der Stand lässt sich nicht laden: ${e.message}`); }
   view.scenes = source ? collectScenes(side).map(c => ({ ...c, gameId: g.id, video, date: g.date, opp, home: side === 'home', result: g.result })) : [];
   view.games = [{ ...g, side, source, video, scenes: view.scenes.length, tags: source ? state.tags.length : 0 }];
-  const from = { shared: 'Stand aus dem geteilten Link, mit Tags', own: 'dein Stand aus diesem Browser', published: 'veröffentlichter Sync, ohne Tags' }[source];
+  const from = { shared: 'Stand aus dem geteilten Link, mit Tags', own: 'dein Stand aus diesem Browser', published: 'veröffentlichter Sync, ohne Tags',
+    team: `Stand aus „${teamState && teamState.name}“, mit Tags (nur lesen)` }[source];
   $('#loadNote').textContent = from ? `${view.scenes.length} Szenen · ${from}` : 'Zu diesem Spiel gibt es noch keinen Sync.';
   const ll = document.querySelector('[data-league-link]');
   if (ll) ll.href = `szenen.html?liga=${encodeURIComponent(data.league_id)}&team=${encodeURIComponent(team)}`;
@@ -453,7 +491,8 @@ function renderGames() {
   $('#gameFilter').innerHTML = Object.entries(groups).map(([k, [label, list]]) => `<button data-gfilter="${k}" aria-pressed="${view.gameFilter === k}">${label} (${list.length})</button>`).join('');
   const shown = groups[view.gameFilter][1];
   if (!shown.length) { $('#gameList').innerHTML = '<p class="ov-empty">Keine Spiele in dieser Auswahl.</p>'; return; }
-  const syncCell = g => g.source === 'shared' ? 'aus dem Link' : g.source === 'own' ? 'eigener Sync' : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
+  const syncCell = g => g.source === 'shared' ? 'aus dem Link' : g.source === 'own' ? 'eigener Sync'
+    : g.source === 'team' ? teamCell(g) : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
   $('#gameList').innerHTML = `<div class="ov-tablewrap"><table class="stats ov-table sc-games">
     <thead><tr><th>Datum</th><th>Spiel</th><th>Sync</th><th>Tags</th><th>Szenen</th><th></th></tr></thead>
     <tbody>${shown.map(g => `<tr class="${g.result ? '' : 'upcoming'}">
@@ -1095,7 +1134,8 @@ async function init() {
       try { shared = await decodeShare(location.hash.slice(SHARE_PREFIX.length)); }
       catch (e) { showError(`Der geteilte Link lässt sich nicht öffnen: ${e.message}`); return; }
     }
-    await loadSingle(Number(single), vid && /^[\w-]{11}$/.test(vid) ? vid : null, shared, params.get('team'));
+    const gt = (params.get('geteilt') || '').match(/^(\d{1,9})\.(\d{1,9})$/);
+    await loadSingle(Number(single), vid && /^[\w-]{11}$/.test(vid) ? vid : null, shared, params.get('team'), gt ? { team: Number(gt[1]), von: Number(gt[2]) } : null);
     return;
   }
   // Teilen-Link eines Teams: Liga und Team aus dem Link
