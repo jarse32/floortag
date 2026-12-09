@@ -70,13 +70,18 @@ deploy_file() {
 
   print "── $rel -> $target"
   local live; live="$(mktemp -t deploy-live)"
-  if remote "test -f '$target' && cat '$target'" > "$live" 2>/dev/null; then
+  # Exit 3 = Datei fehlt auf dem Server; jeder andere Fehler (z. B. keine Verbindung) bricht ab
+  local rc=0
+  remote "if test -f '$target'; then cat '$target'; else exit 3; fi" > "$live" 2>/dev/null || rc=$?
+  if [[ $rc == 0 ]]; then
     if diff -q "$live" "$local_path" >/dev/null; then
       print "   unverändert, nichts zu tun"; rm -f "$live"; return 0
     fi
     diff -u --label "live" --label "lokal" "$live" "$local_path" | head -200 || true
-  else
+  elif [[ $rc == 3 ]]; then
     print "   neu auf dem Server"
+  else
+    rm -f "$live"; die "Live-Fassung von $rel nicht lesbar (Fehler $rc). Verbindung zum Server prüfen."
   fi
   rm -f "$live"
 
@@ -118,5 +123,6 @@ case "$1" in
     if [[ "$1" == "--dry-run" ]]; then dry=1; shift; fi
     [[ $# -ge 1 ]] || die "keine Datei angegeben"
     for f in "$@"; do target_for "$f" >/dev/null; done  # erst alle prüfen, dann laden
+    remote true 2>/dev/null || die "Keine SSH-Verbindung zu $SSH_HOST. Blockiert das Netz Port 22?"
     for f in "$@"; do deploy_file "$f" "$dry"; done ;;
 esac
