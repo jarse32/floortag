@@ -12,7 +12,7 @@ import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
 import { lineupOf, forcedPlayers, fieldPlayers } from './lineups.js';
 import { goalNav, getVocabulary, PROFILES, label as vlabel, topConcepts, narrower, conceptsOf, descriptionOf, derivedOf, ownOf, noneConceptOf, questionsFor, openQuestions, reachedProfile } from './goaldesc.js';
-import { getToken, describeChange } from './publish.js';
+import { getToken, describeChange, canEditPublished } from './publish.js';
 import * as yt from './player.js';
 import { canShareNative } from './scenelink.js';
 import { homeAttacksRight, attacksRight, dirPeriodAt, shotRecords, shotBuckets, goalCoverage, situationText, isShot, positionableGoals, shotForGoal, goalsWithoutShot, linkGoals, GOAL_LINK_SEC } from './shots.js';
@@ -685,6 +685,28 @@ function proposalsHtml(list) {
     <ul class="pub-proposals">${list.map(item).join('')}</ul></div>`;
 }
 
+// Wem der veröffentlichte Sync gehört und (für Berechtigte) Auswahl zum Ändern
+function ownerHtml(a, hasToken) {
+  if (!a) return '';
+  const o = a.owner;
+  const text = !o ? 'Bearbeiten kann nur, wer den Bearbeitungsschlüssel hat.'
+    : o.type === 'team' ? `Gehört dem Team „${esc(o.name)}“. Alle Mitglieder können ihn bearbeiten, auch ohne Schlüssel.`
+    : o.mine ? 'Gehört deinem Account. Du kannst ihn auf jedem Gerät bearbeiten, auf dem du angemeldet bist.'
+    : 'Gehört einem anderen Account.';
+  let control = '';
+  if (a.can_assign && a.logged_in) {
+    const cur = !o ? 'none' : o.type === 'team' ? String(o.id) : o.mine ? 'me' : '';
+    const opts = [['none', 'nur Bearbeitungsschlüssel'], ['me', 'mein Account'], ...(a.teams || []).map(t => [String(t.id), `Team „${t.name}“`])];
+    if (cur === '') opts.unshift(['', 'anderer Account']);
+    if (o && o.type === 'team' && !opts.some(([v]) => v === cur)) opts.push([cur, `Team „${o.name}“`]);
+    control = `<label class="pub-owner-pick">Gehört <select data-pub-assign>${opts.map(([v, l]) =>
+      `<option value="${esc(v)}" ${v === cur ? 'selected' : ''} ${v === '' ? 'disabled' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  } else if (hasToken && !a.logged_in) {
+    control = '<button class="addanchor" data-pub="login">Anmelden, um ihn deinem Account oder Team zu geben</button>';
+  }
+  return `<div class="pub-owner"><p class="note">${text}</p>${control}</div>`;
+}
+
 function renderPublish() {
   const el = $('#publishPanel');
   if (!el) return;
@@ -701,16 +723,17 @@ function renderPublish() {
     parts.push(`<p>Noch nicht veröffentlicht. Veröffentliche deinen Sync, damit alle, die dieses Spiel öffnen, ihn direkt nutzen können.</p>
       <div class="export-actions"><button class="btn" data-pub="publish" ${synced ? '' : 'disabled'}>Sync veröffentlichen</button></div>
       ${synced ? '' : '<p class="note">Setz zuerst mindestens einen Anpfiff.</p>'}`);
-  } else if (token) {
+  } else if (canEditPublished(state.videoId, ui.pubAccess)) {
     parts.push(`<p>Veröffentlicht · Version ${p.latest} vom ${esc(dateTime(p.updated))}. ${edited ? 'Du hast Änderungen, die noch nicht veröffentlicht sind.' : 'Dein Stand entspricht der veröffentlichten Version.'}</p>
       <div class="export-actions"><button class="btn" data-pub="publish" ${edited ? '' : 'disabled'}>Änderungen veröffentlichen</button>
-      <button class="btn ghost" data-pub="copykey">Bearbeitungsschlüssel kopieren</button></div>`);
+      ${token ? '<button class="btn ghost" data-pub="copykey">Bearbeitungsschlüssel kopieren</button>' : ''}</div>`);
+    parts.push(ownerHtml(ui.pubAccess, !!token));
     parts.push(proposalsHtml(ui.proposals));
   } else {
     // Ohne Schlüssel: Ergänzungen gehen sofort live, Änderungen an schon Gesetztem als Vorschlag
     parts.push(`<p>Für dieses Video gibt es einen veröffentlichten Sync (Version ${p.latest} vom ${esc(dateTime(p.updated))}). ${edited ? 'Dein Stand weicht davon ab.' : 'Dein Stand entspricht der veröffentlichten Version.'}</p>
       <div class="export-actions"><button class="btn" data-pub="publish" ${edited ? '' : 'disabled'}>Beitragen</button></div>
-      <p class="note">Was bisher fehlt, zum Beispiel neu gesetzte Ereignisse, ein Drittelende oder der Beginn einer Überzahl, wird sofort Teil des veröffentlichten Syncs. Änderungen an schon Gesetztem gehen als Vorschlag an die Person mit dem Bearbeitungsschlüssel.</p>
+      <p class="note">Was bisher fehlt, zum Beispiel neu gesetzte Ereignisse, ein Drittelende oder der Beginn einer Überzahl, wird sofort Teil des veröffentlichten Syncs. Änderungen an schon Gesetztem gehen als Vorschlag an alle, die den Sync bearbeiten dürfen.</p>
       <details class="pub-keybox"><summary>Ich habe den Bearbeitungsschlüssel</summary>
       <form class="idform pub-key"><input name="key" type="text" placeholder="Bearbeitungsschlüssel einfügen" autocomplete="off" aria-label="Bearbeitungsschlüssel">
       <button class="btn ghost" type="submit">Schlüssel übernehmen</button></form></details>`);

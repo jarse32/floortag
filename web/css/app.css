@@ -617,6 +617,10 @@ body.beamer-page { margin: 0; min-height: 100vh; overflow: hidden; background: #
 .pub-proposal { padding-top: .5rem; border-top: 1px solid var(--line); }
 .pub-proposal ul { margin: .3rem 0 .4rem; padding-left: 1.1rem; font-size: .9rem; }
 .pub-keybox { margin-top: .6rem; }
+.pub-owner { margin: .2rem 0 .7rem; }
+.pub-owner .note { margin: 0 0 .3rem; }
+.pub-owner-pick { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.pub-owner-pick select { font: inherit; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .pub-keybox summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
 
 /* ===== Tastenkürzel: kleine Marken an Knöpfen (nur Maus und Tastatur) und Übersicht ===== */
@@ -779,3 +783,6 @@ main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5r
 .team-link .note { flex-basis: 100%; margin: 0; }
 .team-invites { margin: .4rem 0; padding-left: 1.2rem; font-size: .92rem; }
 .team-invites li { margin: .15rem 0; }
+.team-syncs { margin: .3rem 0; padding-left: 1.2rem; font-size: .92rem; }
+.team-syncs li { margin: .2rem 0; }
+.team-syncs .note { margin-left: .3rem; }

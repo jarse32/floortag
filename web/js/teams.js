@@ -4,6 +4,7 @@
 // aus der Adresse; ohne Anmeldung merkt sich rememberReturn die Adresse samt Code für die Rückkehr nach dem Login.
 import { esc } from './format.js';
 import { fetchUser, rememberReturn } from './account.js';
+import { gameUrl } from './scenelink.js';
 
 const API = 'api/teams.php';
 const body = document.getElementById('teamsBody');
@@ -11,6 +12,7 @@ const ROLE = { trainer: 'Trainer', member: 'Mitglied' };
 const dateDe = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 
 let teams = [];
+let mySyncs = []; // dem eigenen Account zugeordnete veröffentlichte Syncs
 let me = null;              // angemeldeter Account oder null
 let invite = null;          // { code, team: { name, role } } solange eine Einladung offen ist
 const fresh = {};           // Team-ID → gerade erzeugter Link (nur in dieser Ansicht sichtbar)
@@ -26,6 +28,7 @@ async function api(action, data = {}) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Da ist etwas schiefgegangen.');
   if (d.teams) teams = d.teams;
+  if (d.my_syncs) mySyncs = d.my_syncs;
   return d;
 }
 
@@ -57,12 +60,22 @@ function memberRow(t, m) {
   </tr>`;
 }
 
+// Zugeordnete veröffentlichte Syncs: Spiel öffnen (mit Video), bearbeiten dürfen alle Mitglieder
+function syncsHtml(list, empty) {
+  if (!list || !list.length) return `<p class="note">${empty}</p>`;
+  const date = d => (d ? esc(dateDe(d)) + ' · ' : '');
+  return `<ul class="team-syncs">${list.map(s => `<li><a href="${esc(gameUrl(s.game_id, s.video_id))}">${s.home && s.guest ? `${esc(s.home)} – ${esc(s.guest)}` : `Spiel ${s.game_id}`}</a>
+    <span class="note">${date(s.date)}${s.result ? esc(s.result) + ' · ' : ''}Version ${s.version}</span></li>`).join('')}</ul>`;
+}
+const TEAM_SYNCS_EMPTY = 'Noch keine. Im Spiel unter „Veröffentlichen“ gibst du einen Sync dem Team, dann können ihn alle Mitglieder bearbeiten.';
+
 function teamHtml(t) {
   const head = `<div class="team-head"><h2>${esc(t.name)}</h2><span class="team-role">${ROLE[t.role]}</span>
     <span class="note">${t.members_count} ${t.members_count === 1 ? 'Mitglied' : 'Mitglieder'}</span></div>`;
   if (t.role !== 'trainer') {
     return `<section class="team-card">${head}
       <p class="note">Mitglied seit ${esc(dateDe(t.joined))}. Mitglieder und Einladungen verwalten die Trainer.</p>
+      <h3>Syncs des Teams</h3>${syncsHtml(t.syncs, TEAM_SYNCS_EMPTY)}
       <div class="acc-actions"><button class="btn ghost acc-danger" data-act="leave" data-team="${t.id}">Austreten …</button></div>
       ${noteHtml(t.id)}</section>`;
   }
@@ -70,6 +83,7 @@ function teamHtml(t) {
   return `<section class="team-card">${head}
     <h3>Mitglieder</h3>
     <div class="ov-tablewrap"><table class="team-members"><tbody>${t.members.map(m => memberRow(t, m)).join('')}</tbody></table></div>
+    <h3>Syncs des Teams</h3>${syncsHtml(t.syncs, TEAM_SYNCS_EMPTY)}
     <h3>Einladen</h3>
     <p class="note">Ein Link für alle, z. B. für die Mannschaftsgruppe. Er gilt 14 Tage und lässt sich jederzeit zurückziehen. Wer beitritt, braucht einen Account.</p>
     <div class="team-row">
@@ -97,13 +111,15 @@ function render() {
   body.innerHTML = `${inviteHtml()}
     <h1>Deine Teams</h1>
     ${teams.length ? teams.map(teamHtml).join('') : '<p>Du bist noch in keinem Team. Leg eins an oder lass dich von einem Trainer einladen.</p>'}
+    ${mySyncs.length ? `<section class="team-card"><h2>Deinem Account zugeordnet</h2>${syncsHtml(mySyncs, '')}
+      <p class="note">Diese Syncs kannst du auf jedem Gerät bearbeiten, auf dem du angemeldet bist. Im Spiel unter „Veröffentlichen“ gibst du sie einem Team.</p></section>` : ''}
     <section class="team-card team-new">
       <h2>Neues Team</h2>
       <form class="team-row" id="newTeam">
         <input type="text" name="name" maxlength="80" required placeholder="z. B. Herren 1" aria-label="Name des neuen Teams">
         <button class="btn small" type="submit">Team anlegen</button>
       </form>
-      <p class="note">Du wirst Trainer des Teams. Später lassen sich veröffentlichte Syncs dem Team zuordnen, dann können alle Mitglieder sie bearbeiten.</p>
+      <p class="note">Du wirst Trainer des Teams. Veröffentlichte Syncs, die du dem Team gibst, können alle Mitglieder bearbeiten.</p>
       ${noteHtml('new')}
     </section>`;
   document.getElementById('newTeam').onsubmit = async (ev) => {
@@ -193,7 +209,9 @@ async function init() {
   if (!user) return render();
   try {
     const r = await fetch(API, { credentials: 'same-origin', cache: 'no-store' });
-    teams = (await r.json()).teams || [];
+    const d = await r.json();
+    teams = d.teams || [];
+    mySyncs = d.my_syncs || [];
   } catch (e) {
     teams = [];
   }

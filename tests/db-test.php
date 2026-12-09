@@ -9,6 +9,7 @@
 
 require __DIR__ . '/../web/api/lib/syncs.php';
 require __DIR__ . '/../web/api/lib/auth.php';
+require __DIR__ . '/../web/api/lib/access.php';
 require __DIR__ . '/../web/api/lib/mail.php';
 
 $fails = 0;
@@ -218,6 +219,33 @@ try {
     ft_team_delete($db, $tB, $team);
     check('Team löschen nimmt Mitglieder und Links mit', (int) $db->query('SELECT COUNT(*) FROM teams')->fetchColumn() === 0
         && (int) $db->query('SELECT COUNT(*) FROM team_members')->fetchColumn() === 0 && (int) $db->query('SELECT COUNT(*) FROM team_invites')->fetchColumn() === 0);
+
+    // ===== Syncs zuordnen (lib/access.php) =====
+    $t2 = ft_team_create($db, $tB, 'Damen');
+    ft_team_join($db, $tC, ft_team_invite($db, $tB, $t2, 'member')['code']);
+    $tD = $mk('fremd@example.org');
+    sync_create($db, 'Vid_eins_01', 1, str_repeat('e', 64));
+    sync_create($db, 'Vid_zwei_02', 1, str_repeat('f', 64));
+    check('Ohne Zuordnung: keine Rechte über Accounts', sync_rights($db, 'Vid_eins_01', $tB) === ['edit' => false, 'assign' => false] && sync_owner($db, 'Vid_eins_01') === null);
+    sync_assign($db, 'Vid_eins_01', $tB, $t2);
+    sync_assign($db, 'Vid_zwei_02', $tC, 'me');
+    check('Team: Trainer bearbeitet und ordnet zu, Mitglied bearbeitet, Fremde nichts',
+        sync_rights($db, 'Vid_eins_01', $tB) === ['edit' => true, 'assign' => true] && sync_rights($db, 'Vid_eins_01', $tC) === ['edit' => true, 'assign' => false]
+        && sync_rights($db, 'Vid_eins_01', $tD) === ['edit' => false, 'assign' => false] && sync_rights($db, 'Vid_eins_01', null)['edit'] === false);
+    check('Account: nur der eigene', sync_rights($db, 'Vid_zwei_02', $tC) === ['edit' => true, 'assign' => true] && sync_rights($db, 'Vid_zwei_02', $tB)['edit'] === false);
+    check('Einem fremden Team zuordnen geht nicht', $err(fn() => sync_assign($db, 'Vid_zwei_02', $tD, $t2)) === 404);
+    $info = sync_access_info($db, 'Vid_eins_01', $tD, false);
+    check('Eigentümer nur für Berechtigte', !array_key_exists('owner', $info) && sync_access_info($db, 'Vid_eins_01', $tC, false)['owner']['name'] === 'Damen'
+        && sync_access_info($db, 'Vid_eins_01', null, true)['owner']['type'] === 'team' && !isset(sync_access_info($db, 'Vid_eins_01', null, true)['teams']));
+    check('Syncs eines Teams und Accounts', array_column(syncs_owned($db, 'team_id', $t2), 'video_id') === ['Vid_eins_01'] && array_column(syncs_owned($db, 'user_id', $tC), 'video_id') === ['Vid_zwei_02']);
+    sync_assign($db, 'Vid_eins_01', $tB, 'none');
+    check('Zuordnung aufheben', sync_owner($db, 'Vid_eins_01') === null);
+    sync_assign($db, 'Vid_eins_01', $tB, $t2);
+    ft_delete_user($db, $tC);
+    check('Account löschen nimmt seine Zuordnungen mit, Sync bleibt', sync_owner($db, 'Vid_zwei_02') === null && sync_row($db, 'Vid_zwei_02') !== null);
+    ft_team_delete($db, $tB, $t2);
+    check('Team löschen nimmt seine Zuordnungen mit', (int) $db->query('SELECT COUNT(*) FROM sync_owners')->fetchColumn() === 0 && sync_row($db, 'Vid_eins_01') !== null);
+    $db->exec('DELETE FROM syncs');
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

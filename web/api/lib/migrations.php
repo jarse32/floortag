@@ -128,5 +128,21 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX team_invites_team ON team_invites (team_id)');
         },
+
+        // 5: Veröffentlichte Syncs einem Account oder einem Team zuordnen (genau eins von beiden).
+        // Fällt der Account bzw. das Team weg, verschwindet die Zuordnung; der Bearbeitungsschlüssel gilt weiter.
+        5 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE sync_owners (
+                video_id VARCHAR(11){bin} NOT NULL PRIMARY KEY,
+                user_id {ref} NULL,
+                team_id {ref} NULL,
+                assigned VARCHAR(20) NOT NULL,
+                FOREIGN KEY (video_id) REFERENCES syncs (video_id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+                FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX sync_owners_user ON sync_owners (user_id)');
+            $db->exec('CREATE INDEX sync_owners_team ON sync_owners (team_id)');
+        },
     ];
 }

@@ -99,6 +99,8 @@ cat > "$TMP/pub1.json" <<'J'
  "pp_starts": [{"event_id": 4, "video_sec": 2135}, {"event_id": 5, "video_sec": "x"}], "pp_delay_sec": 40,
  "period_length_sec": 1200, "tags": [{"code": "shot"}], "kommentar": "Max Mustermann"}}
 J
+check "Leere Übersicht der Syncs"            200 - "/api/sync.php?index=1"
+[[ $(cat "$TMP/body") == "{}" ]] && echo "ok    Leere Übersicht als {}" || { echo "FEHLER leere Übersicht $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
 post "Sync veröffentlichen"                 200 "$TMP/pub1.json"
 TOKEN=$(json "d.get('token','')")
 [[ ${#TOKEN} == 32 ]] && echo "ok    Bearbeitungsschlüssel erhalten" || { echo "FEHLER kein Schlüssel"; FAILS=$((FAILS+1)); }
@@ -265,6 +267,44 @@ team "Mitglied darf nicht umbenennen"      403 "{\"action\":\"rename\",\"team\":
 team "Mitglied darf nicht einladen"        403 "{\"action\":\"invite\",\"team\":$TEAM,\"role\":\"trainer\"}"
 team "Fremdes Team: 404"                   404 "{\"action\":\"delete\",\"team\":99999}"
 team "Unbekannte Aktion"                   400 '{"action":"hack"}'
+# ----- Syncs einem Account oder Team zuordnen (Schritt 4b) -----
+# spost <Name> <erwarteter Status> <JSON> [Content-Type]   (POST an sync.php mit $JAR)
+spost() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: ${4:-application/json}" --data-binary "$3" "http://127.0.0.1:$PX/api/sync.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+V='"video_id":"lfIFpRsE55I"'
+JAR="$TMP/fremd"
+spost "Rechte ohne Anmeldung und Schlüssel"  200 "{\"action\":\"access\",$V}"
+expect "Fremde dürfen nichts und sehen keinen Eigentümer" "d['can_edit'] is False and d['can_assign'] is False and 'owner' not in d"
+JAR="$TMP/trainer"
+spost "Rechte mit Schlüssel"                 200 "{\"action\":\"access\",$V,\"token\":\"$TOKEN\"}"
+expect "Schlüssel: bearbeiten und zuordnen, noch ohne Eigentümer" "d['can_edit'] and d['can_assign'] and d['owner'] is None and [t['id'] for t in d['teams']] == [$TEAM]"
+spost "Zuordnen ohne Schlüssel und Recht"    403 "{\"action\":\"assign\",$V,\"to\":$TEAM}"
+spost "Zuordnen an fremdes Team"             404 "{\"action\":\"assign\",$V,\"to\":99999,\"token\":\"$TOKEN\"}"
+spost "Dem Team zuordnen"                    200 "{\"action\":\"assign\",$V,\"to\":$TEAM,\"token\":\"$TOKEN\"}"
+expect "Gehört jetzt dem Team" "d['owner'] == {'type': 'team', 'id': $TEAM, 'name': 'Herren 1'}"
+JAR="$TMP/fremd"
+spost "Fremde sehen den Eigentümer nicht"    200 "{\"action\":\"access\",$V}"
+expect "Fremde weiter ohne Eigentümer" "'owner' not in d and d['can_edit'] is False"
+JAR="$TMP/mitglied"
+spost "Mitglied: Rechte über das Team"       200 "{\"action\":\"access\",$V}"
+expect "Mitglied darf bearbeiten, nicht zuordnen" "d['can_edit'] and not d['can_assign'] and d['owner']['name'] == 'Herren 1'"
+spost "Mitglied: Zuordnung ändern"           403 "{\"action\":\"assign\",$V,\"to\":\"none\"}"
+python3 -I -c "import json;d=json.load(open('$TMP/pub6.json'));d['sync']['events'][0]['video_sec']=910;json.dump(d,open('$TMP/pub9.json','w'))"
+spost "Mitglied ändert ohne Schlüssel"       200 "$(cat "$TMP/pub9.json")"
+expect "Änderung direkt als neue Version, kein Vorschlag" "d['version'] == 6 and 'proposal' not in d"
+python3 -I -c "import json;d=json.load(open('$TMP/pub6.json'));d['sync']['events'][0]['video_sec']=915;json.dump(d,open('$TMP/pub10.json','w'))"
+spost "Anmeldung zählt nicht bei Formularen" 200 "$(cat "$TMP/pub10.json")" "text/plain"
+expect "Ohne JSON nur Vorschlag" "d['version'] == 6 and bool(d['proposal'])"
+JAR="$TMP/trainer"
+spost "Neuer Sync angemeldet veröffentlichen" 200 "$(python3 -I -c "import json;d=json.load(open('$TMP/pub1.json'));d['video_id']='ccccccccccc';print(json.dumps(d))")"
+expect "Neuer Sync gehört dem Account" "d['assigned'] == 'me' and len(d['token']) == 32"
+tget >/dev/null
+expect "Teamseite listet eigene Syncs und Syncs des Teams" "[s['video_id'] for s in d['my_syncs']] == ['ccccccccccc'] and [s['video_id'] for s in d['teams'][0]['syncs']] == ['lfIFpRsE55I'] and d['teams'][0]['syncs'][0]['home'] == 'Baltic Storms'"
+spost "Eigenen Sync ohne Schlüssel ändern"   200 "$(python3 -I -c "import json;d=json.load(open('$TMP/pub1.json'));d['video_id']='ccccccccccc';d['sync']['events'][0]['video_sec']=950;print(json.dumps(d))")"
+expect "Account-Inhaber ändert direkt" "d['version'] == 2 and 'proposal' not in d"
 JAR="$TMP/trainer"
 team "Letzter Trainer tritt nicht aus"     409 "{\"action\":\"leave\",\"team\":$TEAM}"
 team "Mitglied zum Trainer machen"         200 "{\"action\":\"role\",\"team\":$TEAM,\"user\":$MID,\"role\":\"trainer\"}"
@@ -280,6 +320,8 @@ team "Mitglied entfernt sich nicht als letzter Trainer" 409 "{\"action\":\"remov
 team "Team löschen"                        200 "{\"action\":\"delete\",\"team\":$TEAM}"
 [[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(sum(c.execute(f'select count(*) from {t}').fetchone()[0] for t in ('teams','team_members','team_invites')))") == 0 ]] \
   && echo "ok    Team samt Mitgliedern und Links gelöscht" || { echo "FEHLER Team nicht gelöscht"; FAILS=$((FAILS+1)); }
+[[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(c.execute('select o.video_id, u.email, o.team_id from sync_owners o join users u on u.id = o.user_id').fetchall(), c.execute('select count(*) from sync_owners').fetchone()[0], c.execute(\"select count(*) from syncs where video_id='lfIFpRsE55I'\").fetchone()[0])") == "[('ccccccccccc', 'trainer@example.org', None)] 1 1" ]] \
+  && echo "ok    Team weg: Zuordnung weg, Sync bleibt" || { echo "FEHLER Zuordnung nach Team-Löschen"; FAILS=$((FAILS+1)); }
 
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"

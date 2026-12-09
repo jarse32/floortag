@@ -47,7 +47,8 @@ export const ui = {
   published: null,     // veröffentlichter Sync dieses Videos (neueste Version) oder null
   leagueInfo: null,    // Ligadaten des geladenen Spiels (Name, Drittellänge …)
   publishOffer: false, // neuere veröffentlichte Version anbieten
-  proposals: null,     // offene Änderungsvorschläge anderer (nur mit Bearbeitungsschlüssel geladen)
+  proposals: null,     // offene Änderungsvorschläge anderer (nur mit Bearbeitungsrecht geladen)
+  pubAccess: null,     // Rechte am veröffentlichten Sync: { can_edit, can_assign, logged_in, owner, teams } (api/sync.php, action access)
   pubVersions: null,   // Liste der veröffentlichten Versionen, wenn aufgeklappt
   tagTeam: 'home',     // Team für neue Tags
   tagId: null,         // Tag in der Nachtragsleiste

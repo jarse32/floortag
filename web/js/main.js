@@ -17,7 +17,8 @@ import { VOCAB_VERSION } from './vocab.js';
 import { SHARE_PREFIX, decodeShare, applySharePayload, shareUrl } from './share.js';
 import { GUIDES, introSeen, markIntroSeen } from './help.js';
 import { leagueLengths, shouldApplyLeague, applyLeagueLengths, fetchLeagueInfo } from './leagueinfo.js';
-import { decideOnLoad, adoptPublished, publishSync, fetchPublished, fetchIndex, fetchVersions, fetchProposals, decideProposal, contributionText, setToken, getToken, tokenValid } from './publish.js';
+import { decideOnLoad, adoptPublished, publishSync, fetchPublished, fetchIndex, fetchVersions, fetchProposals, decideProposal, contributionText, setToken, getToken, tokenValid, fetchAccess, assignSync, canEditPublished } from './publish.js';
+import { rememberReturn } from './account.js';
 import { toggleLineupPlayer } from './lineups.js';
 import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } from './scenelink.js';
 import { ppStartOf, setPpStart } from './ppstart.js';
@@ -192,7 +193,7 @@ function restoreState() {
 function setVideo(id) {
   state.videoId = id;
   const hadLocal = restoreState();
-  ui.published = null; ui.publishOffer = false; ui.pubVersions = null; ui.proposals = null;
+  ui.published = null; ui.publishOffer = false; ui.pubVersions = null; ui.proposals = null; ui.pubAccess = null;
   renderAll();
   showVideo(id);
   checkLeague(hadLocal);
@@ -227,12 +228,20 @@ async function checkPublished(id, hadLocal) {
   }
   ui.publishOffer = action === 'offer';
   renderAll();
+  await loadAccess();
   loadProposals();
 }
-// Offene Vorschläge anderer laden, nur mit Bearbeitungsschlüssel
+// Rechte am veröffentlichten Sync (Schlüssel, Account, Team) und Zuordnung
+async function loadAccess() {
+  const video = state.videoId;
+  if (!video || !ui.published) { ui.pubAccess = null; return; }
+  try { const a = await fetchAccess(video); if (state.videoId === video) { ui.pubAccess = a; renderAll(); } }
+  catch (e) { /* ohne Rechte-Auskunft gilt nur der Schlüssel */ }
+}
+// Offene Vorschläge anderer laden, nur mit Bearbeitungsrecht
 async function loadProposals() {
   const video = state.videoId;
-  if (!video || !ui.published || !getToken(video)) { ui.proposals = null; return; }
+  if (!video || !ui.published || !canEditPublished(video, ui.pubAccess)) { ui.proposals = null; return; }
   try { const r = await fetchProposals(video); if (state.videoId === video) { ui.proposals = (r && r.proposals) || []; renderAll(); } }
   catch (e) { /* ohne Vorschläge */ }
 }
@@ -242,13 +251,14 @@ $('#publishPanel').addEventListener('click', async e => {
   try {
     if (act === 'publish') {
       b.disabled = true;
-      const hadToken = !!getToken(state.videoId), existed = !!ui.published;
+      const mayEdit = canEditPublished(state.videoId, ui.pubAccess), existed = !!ui.published;
       const res = await publishSync();
       ui.published = await fetchPublished(state.videoId);
       ui.publishOffer = false; ui.pubVersions = null;
-      showToast(existed && !hadToken ? contributionText(res)
-        : !hadToken ? `Sync veröffentlicht (Version ${res.version}). Den Bearbeitungsschlüssel hat sich dieser Browser gemerkt.`
+      showToast(existed && !mayEdit ? contributionText(res)
+        : !existed ? `Sync veröffentlicht (Version ${res.version}). Den Bearbeitungsschlüssel hat sich dieser Browser gemerkt.${res.assigned ? ' Der Sync gehört deinem Account, du kannst ihn auch einem Team geben.' : ''}`
         : `Änderungen als Version ${res.version} veröffentlicht.`);
+      await loadAccess();
     } else if (act === 'accept' || act === 'reject') {
       b.disabled = true;
       const res = await decideProposal(b.dataset.p, act);
@@ -268,6 +278,10 @@ $('#publishPanel').addEventListener('click', async e => {
     } else if (act === 'copykey') {
       await navigator.clipboard.writeText(getToken(state.videoId));
       showToast('Bearbeitungsschlüssel kopiert. Wer ihn hat, kann den veröffentlichten Sync dieses Videos ändern.');
+    } else if (act === 'login') {
+      rememberReturn(location.href);
+      location.href = 'anmelden.html';
+      return;
     } else if (act === 'versions') {
       ui.pubVersions = (await fetchVersions(state.videoId) || {}).versions || [];
     } else if (act === 'loadversion') {
@@ -282,6 +296,21 @@ $('#publishPanel').addEventListener('click', async e => {
   } catch (err) { showToast(err.message); }
   renderAll();
 });
+// Zuordnung ändern: Auswahl „Gehört …“ im Bereich Veröffentlichen
+$('#publishPanel').addEventListener('change', async e => {
+  const sel = e.target.closest('select[data-pub-assign]'); if (!sel) return;
+  const to = sel.value === 'me' || sel.value === 'none' ? sel.value : Number(sel.value);
+  sel.disabled = true;
+  try {
+    ui.pubAccess = await assignSync(state.videoId, to);
+    const o = ui.pubAccess && ui.pubAccess.owner;
+    showToast(!o ? 'Zuordnung aufgehoben. Bearbeiten kann jetzt nur, wer den Bearbeitungsschlüssel hat.'
+      : o.type === 'team' ? `Der Sync gehört jetzt dem Team „${o.name}“. Alle Mitglieder können ihn bearbeiten.`
+      : 'Der Sync gehört jetzt deinem Account.');
+  } catch (err) { showToast(err.message); }
+  renderAll();
+  loadProposals();
+});
 $('#publishPanel').addEventListener('submit', e => {
   e.preventDefault();
   const value = e.target.elements.key.value.trim();
@@ -289,7 +318,7 @@ $('#publishPanel').addEventListener('submit', e => {
   setToken(state.videoId, value);
   showToast('Schlüssel gespeichert. Du kannst jetzt Änderungen veröffentlichen.');
   renderAll();
-  loadProposals();
+  loadAccess().then(loadProposals);
 });
 
 // ===== Spiel laden =====

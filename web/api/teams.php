@@ -9,9 +9,11 @@
  *   invite { team, role } → { link }   (Link nur in dieser Antwort im Klartext) · revoke { team, invite }
  *   join { code } · role { team, user, role } · remove { team, user } · leave { team }
  * Antwort auf POST: { teams: [...] } (neuer Stand), bei invite zusätzlich { link }, bei join zusätzlich { joined }.
+ * Jedes Team trägt seine zugeordneten Syncs (syncs), dazu kommen die dem Account zugeordneten (my_syncs).
  */
 
 require_once __DIR__ . '/lib/auth.php';
+require_once __DIR__ . '/lib/access.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -21,6 +23,12 @@ function respond(int $status, array $data): never {
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
+}
+
+// Teams samt zugeordneten Syncs und die Syncs des Accounts
+function teams_payload(PDO $db, int $uid): array {
+    $teams = array_map(fn($t) => $t + ['syncs' => syncs_owned($db, 'team_id', $t['id'])], ft_teams_of($db, $uid));
+    return ['teams' => $teams, 'my_syncs' => syncs_owned($db, 'user_id', $uid)];
 }
 
 try {
@@ -42,7 +50,7 @@ try {
     $user = ft_session_user($db, (string) ($_COOKIE['ft_session'] ?? ''));
     if (!$user) respond(401, ['error' => 'Bitte melde dich an.']);
     $uid = $user['id'];
-    if ($method === 'GET') respond(200, ['teams' => ft_teams_of($db, $uid)]);
+    if ($method === 'GET') respond(200, teams_payload($db, $uid));
     if ($method !== 'POST') respond(405, ['error' => 'Nur GET und POST sind erlaubt.']);
     if (!str_starts_with(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) respond(415, ['error' => 'Nur JSON wird angenommen.']);
     $in = json_decode((string) file_get_contents('php://input', false, null, 0, 10000), true);
@@ -68,7 +76,7 @@ try {
         case 'leave': ft_team_remove($db, $uid, $team, $uid); break;
         default: respond(400, ['error' => 'Unbekannte Aktion.']);
     }
-    respond(200, ['teams' => ft_teams_of($db, $uid)] + $extra);
+    respond(200, teams_payload($db, $uid) + $extra);
 } catch (FtTeamError $e) {
     respond($e->status, ['error' => $e->getMessage()]);
 } catch (Throwable $e) {

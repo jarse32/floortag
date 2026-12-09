@@ -19,6 +19,6 @@ test('Rückmeldung nach dem Beitragen', () => {
   assert.match(contributionText({ unchanged: true }), /nichts beizutragen/);
   assert.equal(contributionText({ added: 2, changes: 0, proposal: null, version: 3 }), '2 Ergänzungen als Version 3 veröffentlicht.');
   assert.equal(contributionText({ added: 0, changes: 1, proposal: 'ab12cd34', version: 3 }),
-    '1 Änderung an schon Gesetztem als Vorschlag abgelegt; darüber entscheidet, wer den Bearbeitungsschlüssel hat.');
+    '1 Änderung an schon Gesetztem als Vorschlag abgelegt; darüber entscheidet, wer den Sync bearbeiten darf.');
   assert.match(contributionText({ added: 1, changes: 2, proposal: null, proposals_full: true, version: 4 }), /^1 Ergänzung als Version 4 veröffentlicht, deine Änderungen .* zu viele Vorschläge offen sind\.$/);
 });

@@ -72,11 +72,26 @@ export async function publishSync() {
   return res;
 }
 
-// Vorschlag übernehmen oder verwerfen (nur mit Schlüssel)
+// ===== Rechte und Zuordnung (Account oder Team, Etappe 4, Schritt 4b) =====
+// Antwort: { can_edit, can_assign, logged_in, owner?: { type: 'user', mine } | { type: 'team', id, name } | null, teams?: [{ id, name }] }
+const tokenPart = video => { const t = getToken(video); return t ? { token: t } : {}; };
+export const fetchAccess = video => request('api/sync.php', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ action: 'access', video_id: video, ...tokenPart(video) })
+});
+// to: 'me' | 'none' | Team-ID
+export const assignSync = (video, to) => request('api/sync.php', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ action: 'assign', video_id: video, to, ...tokenPart(video) })
+});
+// Darf dieser Browser den veröffentlichten Sync bearbeiten? Schlüssel oder Recht über Account bzw. Team
+export const canEditPublished = (video, access) => !!getToken(video) || !!(access && access.can_edit);
+
+// Vorschlag übernehmen oder verwerfen (mit Bearbeitungsrecht)
 export async function decideProposal(id, action) {
   const res = await request('api/sync.php', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, video_id: state.videoId, proposal_id: id, token: getToken(state.videoId) })
+    body: JSON.stringify({ action, video_id: state.videoId, proposal_id: id, ...tokenPart(state.videoId) })
   });
   if (!res) throw new Error('Diesen Vorschlag gibt es nicht mehr.');
   return res;
@@ -87,7 +102,7 @@ export function contributionText(res) {
   if (res.unchanged) return 'Dein Stand entspricht dem veröffentlichten Sync, es gibt nichts beizutragen.';
   const parts = [];
   if (res.added) parts.push(`${res.added} ${res.added === 1 ? 'Ergänzung' : 'Ergänzungen'} als Version ${res.version} veröffentlicht`);
-  if (res.proposal) parts.push(`${res.changes} ${res.changes === 1 ? 'Änderung' : 'Änderungen'} an schon Gesetztem als Vorschlag abgelegt; darüber entscheidet, wer den Bearbeitungsschlüssel hat`);
+  if (res.proposal) parts.push(`${res.changes} ${res.changes === 1 ? 'Änderung' : 'Änderungen'} an schon Gesetztem als Vorschlag abgelegt; darüber entscheidet, wer den Sync bearbeiten darf`);
   else if (res.proposals_full) parts.push('deine Änderungen an schon Gesetztem konnten nicht abgelegt werden, weil schon zu viele Vorschläge offen sind');
   return `${parts.join(', ')}.`.replace(/^./, c => c.toUpperCase());
 }

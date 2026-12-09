@@ -16,7 +16,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `api/auth.php` – Accounts: Link anfordern, Code einlösen, Session-Cookie, Abmelden, Löschen
 - `api/teams.php` – Teams: anlegen, umbenennen, löschen, Einladungslinks, beitreten, Rollen, austreten
 - `api/status.php` – Zustand von Datenbank und Schema (nach jedem Deploy aufrufen)
-- `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
+- `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `access.php` (wer darf welchen Sync bearbeiten), `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
 - `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.3.1`
 - `css/fonts.css`, `fonts/` – selbst gehostete Schriften Barlow und Barlow Condensed (OFL 1.1)
 - `css/tokens.css` – Farb- und Schrift-Tokens für Hell- und Dunkelmodus

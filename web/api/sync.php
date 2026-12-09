@@ -10,7 +10,13 @@
  * POST api/sync.php                       { game_id, video_id, sync, token? } → { version, updated, token? }
  *      ohne Schlüssel bei bestehendem Sync: Ergänzungen werden sofort neue Version, Änderungen an schon
  *      Gesetztem werden ein Vorschlag → { version, added, changes, proposal, unchanged }
- * POST api/sync.php                       { action: accept|reject, video_id, proposal_id, token } (nur mit Schlüssel)
+ * POST api/sync.php                       { action: accept|reject, video_id, proposal_id, token? } (nur mit Bearbeitungsrecht)
+ * POST api/sync.php                       { action: access, video_id, token? } → { can_edit, can_assign, logged_in, owner?, teams? }
+ * POST api/sync.php                       { action: assign, video_id, to: 'me'|'none'|<Team-ID>, token? } → wie access
+ *
+ * Bearbeitungsrecht: Bearbeitungsschlüssel oder Anmeldung als Account bzw. Mitglied des Teams, dem der Sync
+ * zugeordnet ist (lib/access.php). Die Anmeldung zählt nur bei Content-Type application/json (Schutz vor
+ * fremden Formularen). Wer beim ersten Veröffentlichen angemeldet ist, bekommt den Sync zugeordnet.
  *
  * - Gespeichert wird nur die Sync-Ebene (Drittelgrenzen, Positionen der Saisonmanager-Ereignisse,
  *   freie Anker, „nicht im Video“, Längen). Keine Tags, keine Namen, keine IP-Adressen.
@@ -21,7 +27,8 @@
  *   Schreibvorgänge laufen in einer Transaktion mit gesperrter Zeile des Videos.
  */
 
-require_once __DIR__ . '/lib/syncs.php';
+require_once __DIR__ . '/lib/access.php';
+require_once __DIR__ . '/lib/auth.php';
 
 const MAX_BODY = 200000;
 const WRITE_BUDGET_PER_MIN = 20;
@@ -37,7 +44,7 @@ final class ApiError extends Exception {
     public function __construct(public int $status, string $message) { parent::__construct($message); }
 }
 function fail(int $status, string $message): never { throw new ApiError($status, $message); }
-function respond(int $status, array $data): never {
+function respond(int $status, array|object $data): never {
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -180,7 +187,7 @@ function game_exists(int $id): bool {
 }
 
 // ===== Lesen =====
-function handle_get(PDO $db): array {
+function handle_get(PDO $db): array|object { // leerer Index als {} statt []
     if (isset($_GET['index'])) {
         $out = [];
         foreach ($db->query('SELECT video_id, game_id, latest, updated, events, periods, game_info FROM syncs ORDER BY updated DESC') as $r) {
@@ -217,11 +224,11 @@ function handle_get(PDO $db): array {
 }
 
 // ===== Vorschläge übernehmen oder verwerfen (nur mit Schlüssel) =====
-function handle_proposal(PDO $db, array $in, string $video, callable $tokenOk): array {
-    return ft_transaction($db, function (PDO $db) use ($in, $video, $tokenOk): array {
+function handle_proposal(PDO $db, array $in, string $video, callable $canEdit): array {
+    return ft_transaction($db, function (PDO $db) use ($in, $video, $canEdit): array {
         $row = sync_row($db, $video, true);
         if (!$row) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
-        if (!$tokenOk($row)) fail(403, 'Der Bearbeitungsschlüssel fehlt oder passt nicht.');
+        if (!$canEdit($row)) fail(403, 'Der Bearbeitungsschlüssel fehlt oder passt nicht.');
         $pid = (string) ($in['proposal_id'] ?? '');
         $prop = null;
         foreach (sync_proposals($db, $video) as $p) if ($p['id'] === $pid) $prop = $p;
@@ -236,7 +243,7 @@ function handle_proposal(PDO $db, array $in, string $video, callable $tokenOk): 
 }
 
 // ===== Veröffentlichen =====
-function handle_publish(PDO $db, array $in, string $video, string $given, callable $tokenOk): array {
+function handle_publish(PDO $db, array $in, string $video, string $given, callable $canEdit, ?int $userId): array {
     $gameId = $in['game_id'] ?? null;
     if (!is_array($in['sync'] ?? null)) fail(400, 'Ungültige Anfrage.');
     if (!is_int($gameId) || $gameId <= 0) fail(400, 'Ungültige Spiel-ID.');
@@ -246,12 +253,12 @@ function handle_publish(PDO $db, array $in, string $video, string $given, callab
     // Abruf beim Saisonmanager nicht innerhalb der Transaktion (kann Sekunden dauern)
     if (!sync_row($db, $video) && !game_exists($gameId)) fail(404, "Spiel $gameId gibt es im Saisonmanager nicht.");
 
-    return ft_transaction($db, function (PDO $db) use ($video, $gameId, $given, $tokenOk, $sync): array {
+    return ft_transaction($db, function (PDO $db) use ($video, $gameId, $given, $canEdit, $sync, $userId): array {
         $row = sync_row($db, $video, true);
         $token = null;
         if ($row) {
             if ($row['game_id'] !== $gameId) fail(409, 'Dieses Video gehört zu einem anderen Spiel.');
-            if (!$tokenOk($row)) {
+            if (!$canEdit($row)) {
                 if ($given !== '') fail(403, 'Der Bearbeitungsschlüssel passt nicht.');
                 // Ohne Schlüssel: Ergänzungen sofort übernehmen, Änderungen als Vorschlag ablegen
                 $old = sync_items(latest_sync($db, $row));
@@ -275,9 +282,27 @@ function handle_publish(PDO $db, array $in, string $video, string $given, callab
         } else {
             $token = bin2hex(random_bytes(16));
             $row = sync_create($db, $video, $gameId, hash('sha256', $token));
+            if ($userId !== null) sync_assign($db, $video, $userId, 'me'); // angemeldet: gleich dem eigenen Account zuordnen
         }
         $n = sync_write_version($db, $row, $sync);
-        return ['version' => $n, 'updated' => $row['updated']] + ($token ? ['token' => $token] : []);
+        return ['version' => $n, 'updated' => $row['updated']] + ($token ? ['token' => $token] : []) + ($token && $userId !== null ? ['assigned' => 'me'] : []);
+    });
+}
+
+// ===== Rechte ansehen und Zuordnung ändern =====
+function handle_assign(PDO $db, array $in, string $video, callable $tokenOk, ?int $userId): array {
+    return ft_transaction($db, function (PDO $db) use ($in, $video, $tokenOk, $userId): array {
+        $row = sync_row($db, $video, true);
+        if (!$row) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
+        $byToken = $tokenOk($row);
+        if (!$byToken && !sync_rights($db, $video, $userId)['assign']) {
+            fail(403, sync_rights($db, $video, $userId)['edit'] ? 'Die Zuordnung ändern nur Trainer des Teams.' : 'Der Bearbeitungsschlüssel fehlt oder passt nicht.');
+        }
+        $to = $in['to'] ?? null;
+        if ($to !== 'none' && $userId === null) fail(401, 'Zum Zuordnen bitte anmelden.');
+        if (!in_array($to, ['me', 'none'], true) && !is_int($to)) fail(400, 'Unbekanntes Ziel.');
+        sync_assign($db, $video, (int) $userId, $to);
+        return sync_access_info($db, $video, $userId, $byToken);
     });
 }
 
@@ -304,10 +329,24 @@ try {
 
     $given = (string) ($in['token'] ?? '');
     $tokenOk = fn(array $row) => $given !== '' && hash_equals($row['token_hash'], hash('sha256', $given));
+    // Anmeldung nur bei JSON-Anfragen: fremde Seiten können per Formular kein application/json schicken
+    $json = str_starts_with(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json');
+    $user = $json ? ft_session_user($db, (string) ($_COOKIE['ft_session'] ?? '')) : null;
+    $userId = $user ? (int) $user['id'] : null;
+    $canEdit = fn(array $row) => $tokenOk($row) || sync_rights($db, $row['video_id'], $userId)['edit'];
     $action = $in['action'] ?? null;
-    if ($action === 'accept' || $action === 'reject') respond(200, handle_proposal($db, $in, $video, $tokenOk));
-    respond(200, handle_publish($db, $in, $video, $given, $tokenOk));
+    if ($action === 'access') {
+        $row = sync_row($db, $video);
+        if (!$row) fail(404, 'Für dieses Video gibt es noch keinen veröffentlichten Sync.');
+        respond(200, sync_access_info($db, $video, $userId, $tokenOk($row)));
+    }
+    if ($action === 'assign') respond(200, handle_assign($db, $in, $video, $tokenOk, $userId));
+    if ($action === 'accept' || $action === 'reject') respond(200, handle_proposal($db, $in, $video, $canEdit));
+    if ($action !== null) fail(400, 'Unbekannte Aktion.');
+    respond(200, handle_publish($db, $in, $video, $given, $canEdit, $userId));
 } catch (ApiError $e) {
+    respond($e->status, ['error' => $e->getMessage()]);
+} catch (FtTeamError $e) {
     respond($e->status, ['error' => $e->getMessage()]);
 } catch (PDOException $e) {
     // Details nur ins Serverprotokoll. 23000: Schlüssel doppelt, z. B. zwei gleichzeitige erste Veröffentlichungen
