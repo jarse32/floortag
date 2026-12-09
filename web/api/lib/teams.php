@@ -72,6 +72,7 @@ function ft_team_delete(PDO $db, int $userId, int $teamId): void {
     ft_transaction($db, function (PDO $db) use ($teamId): void {
         $db->prepare('DELETE FROM team_invites WHERE team_id = ?')->execute([$teamId]);
         $db->prepare('DELETE FROM team_members WHERE team_id = ?')->execute([$teamId]);
+        $db->prepare("UPDATE playlists SET team_id = NULL, visibility = 'private' WHERE team_id = ?")->execute([$teamId]); // Team-Playlisten werden wieder privat
         $db->prepare('DELETE FROM teams WHERE id = ?')->execute([$teamId]);
     });
 }
@@ -171,6 +172,7 @@ function ft_team_remove(PDO $db, int $userId, int $teamId, int $memberId): void 
         $db->prepare('DELETE FROM team_members WHERE team_id = ? AND user_id = ?')->execute([$teamId, $memberId]);
         // Wer geht, nimmt seine Freigaben für dieses Team mit (Schritt 5b)
         $db->prepare('DELETE FROM state_shares WHERE team_id = ? AND user_id = ?')->execute([$teamId, $memberId]);
+        $db->prepare("UPDATE playlists SET team_id = NULL, visibility = 'private' WHERE team_id = ? AND user_id = ?")->execute([$teamId, $memberId]);
     });
 }
 
@@ -192,6 +194,7 @@ function ft_team_handover(PDO $db, int $userId): void {
         } else {
             $db->prepare('DELETE FROM team_invites WHERE team_id = ?')->execute([$teamId]);
             $db->prepare('DELETE FROM team_members WHERE team_id = ?')->execute([$teamId]);
+            $db->prepare("UPDATE playlists SET team_id = NULL, visibility = 'private' WHERE team_id = ?")->execute([$teamId]); // Team-Playlisten werden wieder privat
             $db->prepare('DELETE FROM teams WHERE id = ?')->execute([$teamId]);
         }
     }

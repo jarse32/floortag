@@ -131,3 +131,13 @@ test('Spielerauswahl filtert nach Rolle', () => {
   assert.equal(scenes.filter(s => matchesPlayer(s, id(17), new Set(['penalty']))).length, 1);
   assert.equal(scenes.filter(s => matchesPlayer(s, null, goals)).length, scenes.length);
 });
+
+test('Szenen-Seite: Jugendspieler immer nur mit Rückennummer, auch wenn der eigene Stand es abschaltet', () => {
+  const store = new Map([['floortag:58668:lfIFpRsE55I', JSON.stringify({ hideYouth: false, periods: { 1: { start: 10, end: 1500 } } })]]);
+  const before = globalThis.localStorage;
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k), key: () => null, length: 0 };
+  try {
+    assert.equal(loadGameState(structuredClone(FIXTURE), 'lfIFpRsE55I'), 'own');
+    assert.equal(state.hideYouth, true);
+  } finally { globalThis.localStorage = before; }
+});

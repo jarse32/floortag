@@ -17,7 +17,7 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `api/teams.php` – Teams: anlegen, umbenennen, löschen, Einladungslinks, beitreten, Rollen, austreten
 - `api/states.php` – eigener Stand am Account (Sync, Tags, Eckdaten je Spiel und Video) mit Revision für den Abgleich; Freigaben für Teams (`share`/`unshare`, `?geteilt=1`)
 - `api/status.php` – Zustand von Datenbank und Schema (nach jedem Deploy aufrufen)
-- `api/playlists.php` – Playlisten am Account (Liste, lesen, `put`/`delete` mit Revision)
+- `api/playlists.php` – Playlisten am Account (Liste, lesen, `put`/`delete` mit Revision), für ein Team freigeben (`team`), Team-Playlisten anderer (`?team=1`, `?von=…&id=…`, `team_put` für Trainer)
 - `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `access.php` (wer darf welchen Sync bearbeiten), `states.php` (Stände am Account), `playlists.php` (Playlisten am Account), `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
 - `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.3.1`
 - `css/fonts.css`, `fonts/` – selbst gehostete Schriften Barlow und Barlow Condensed (OFL 1.1)

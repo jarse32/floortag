@@ -475,6 +475,10 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .pl-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; flex: 1 1 18rem; }
 .pl-name input { flex: 1; min-width: 0; font: 700 1.35rem var(--display); padding: .2rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .pl-actions { display: flex; gap: .4rem; }
+.pl-vis { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.pl-vis select { padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.pl-name input[readonly] { border-color: transparent; background: transparent; }
+#teamPlaylists { margin-top: 1.2rem; }
 .pl-row { align-items: stretch; }
 .pl-num { flex: none; width: 2rem; display: grid; place-items: center; font: 700 1rem var(--display); color: var(--muted); border-right: 1px solid var(--line); }
 .pl-main { flex: 1; min-width: 0; display: grid; }

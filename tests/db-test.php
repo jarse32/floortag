@@ -324,6 +324,41 @@ try {
     check('Playlist löschen nur mit passender Revision', isset(ft_playlist_delete($db, $pA, 'Abcdefghij-_', 1)['conflict'])
         && ft_playlist_delete($db, $pA, 'Abcdefghij-_', 3) === ['deleted' => true] && ft_playlists_list($db, $pA) === []
         && ft_playlist_delete($db, $pA, 'Abcdefghij-_', 3) === ['deleted' => true]);
+    // Team-Playlisten
+    $pT = $mk('playlist-trainer@example.org'); $pM = $mk('playlist-mitglied@example.org'); $pX = $mk('playlist-fremd@example.org');
+    $ptm = ft_team_create($db, $pT, 'Playlist-Team');
+    ft_team_join($db, $pM, ft_team_invite($db, $pT, $ptm, 'member')['code']);
+    ft_playlist_put($db, $pM, 'TeamListe-01', 0, json_decode(json_encode(['id' => 'TeamListe-01', 'name' => 'Vom Mitglied', 'items' => [$item]])));
+    $tfail = function (callable $f): ?int { try { $f(); return null; } catch (FtPlaylistError | FtTeamError $e) { return $e->status; } };
+    check('Team-Playlist: nur für eigene Teams, nur eigene Playlisten', $tfail(fn() => ft_playlist_set_team($db, $pX, 'TeamListe-01', $ptm)) === 404
+        && $tfail(fn() => ft_playlist_set_team($db, $pM, 'Gibtsnicht01', $ptm)) === 404);
+    check('Vor der Freigabe sieht das Team nichts', ft_team_playlists($db, $pT) === [] && ft_team_playlist_get($db, $pT, $pM, 'TeamListe-01') === null);
+    ft_playlist_set_team($db, $pM, 'TeamListe-01', $ptm);
+    $tl = ft_team_playlists($db, $pT);
+    check('Trainer sieht die Team-Playlist ohne Adresse und darf bearbeiten', count($tl) === 1 && $tl[0]['name'] === 'Vom Mitglied' && $tl[0]['items'] === 1
+        && $tl[0]['von'] === $pM && $tl[0]['von_rolle'] === 'member' && $tl[0]['can_edit'] && !str_contains(json_encode($tl), 'example.org'));
+    check('Eigene Liste nennt das Team', ft_playlists_list($db, $pM)[0]['team_name'] === 'Playlist-Team' && ft_team_playlists($db, $pM) === []);
+    check('Fremde sehen sie nicht', ft_team_playlists($db, $pX) === [] && ft_team_playlist_get($db, $pX, $pM, 'TeamListe-01') === null);
+    $edit = json_decode(json_encode(['id' => 'TeamListe-01', 'name' => 'Vom Trainer geändert', 'items' => [$item]]));
+    check('Trainer speichert mit Revision in die Playlist des Besitzers', ft_team_playlist_put($db, $pT, $pM, 'TeamListe-01', 1, $edit)['rev'] === 2
+        && ft_playlist_get($db, $pM, 'TeamListe-01')['data']->name === 'Vom Trainer geändert'
+        && ft_team_playlist_put($db, $pT, $pM, 'TeamListe-01', 1, $edit)['conflict']['rev'] === 2);
+    // Trainer gibt eigene frei: Mitglied liest, darf aber nicht bearbeiten
+    ft_playlist_put($db, $pT, 'TeamListe-02', 0, json_decode(json_encode(['id' => 'TeamListe-02', 'name' => 'Vom Trainer', 'items' => []])));
+    ft_playlist_set_team($db, $pT, 'TeamListe-02', $ptm);
+    $mg = ft_team_playlist_get($db, $pM, $pT, 'TeamListe-02');
+    check('Mitglied liest Trainer-Playlist, nur lesen', $mg && !$mg['can_edit'] && $mg['von_rolle'] === 'trainer'
+        && $tfail(fn() => ft_team_playlist_put($db, $pM, $pT, 'TeamListe-02', 1, json_decode(json_encode(['id' => 'TeamListe-02', 'name' => 'X', 'items' => []])))) === 403);
+    ft_playlist_set_team($db, $pT, 'TeamListe-02', null);
+    check('Wieder privat: Team sieht sie nicht mehr', ft_team_playlist_get($db, $pM, $pT, 'TeamListe-02') === null);
+    ft_team_remove($db, $pM, $ptm, $pM);
+    check('Wer austritt, nimmt seine Freigaben mit', ft_playlists_list($db, $pM)[0]['team_id'] === null && ft_team_playlists($db, $pT) === []);
+    ft_team_join($db, $pM, ft_team_invite($db, $pT, $ptm, 'member')['code']);
+    ft_playlist_set_team($db, $pM, 'TeamListe-01', $ptm);
+    ft_team_delete($db, $pT, $ptm);
+    check('Team gelöscht: Playlist wird privat und bleibt', ft_playlists_list($db, $pM)[0]['team_id'] === null
+        && $db->query("SELECT visibility FROM playlists WHERE id = 'TeamListe-01'")->fetchColumn() === 'private');
+    foreach ([$pT, $pM, $pX] as $u) ft_delete_user($db, $u);
     ft_delete_user($db, $pB);
     check('Account löschen nimmt seine Playlisten mit', (int) $db->query('SELECT COUNT(*) FROM playlists')->fetchColumn() === 0);
 

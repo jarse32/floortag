@@ -386,13 +386,32 @@ expect "Playlist: Revision 1" "d['rev'] == 1"
 plpost "Playlist: veraltete Revision"        409 "{\"action\":\"put\",\"id\":\"PlaylistId01\",\"base_rev\":0,\"data\":$PL}"
 expect "Playlist: Konflikt bringt die aktuelle mit" "d['current']['rev'] == 1 and d['current']['data']['items'][0]['note'] == 'Staffelung'"
 plpost "Playlist: ungültige ID"              400 "{\"action\":\"put\",\"id\":\"../x\",\"base_rev\":0,\"data\":$PL}"
-[[ $(plget) == 200 ]] && expect "Playlisten: Liste ohne Inhalte" "d['playlists'] == [{'id': 'PlaylistId01', 'rev': 1, 'updated': d['playlists'][0]['updated']}]"
+[[ $(plget) == 200 ]] && expect "Playlisten: Liste ohne Inhalte" "d['playlists'] == [{'id': 'PlaylistId01', 'rev': 1, 'updated': d['playlists'][0]['updated'], 'team_id': None, 'team_name': None}]"
 [[ $(plget "?id=PlaylistId01") == 200 ]] && expect "Playlist lesen" "d['data']['name'] == 'Überzahl'"
 JAR="$TMP/mitglied"
 [[ $(plget "?id=PlaylistId01") == 404 ]] && echo "ok    Anderer Account sieht die Playlist nicht" || { echo "FEHLER fremde Playlist sichtbar"; FAILS=$((FAILS+1)); }
 JAR="$TMP/trainer"
 plpost "Playlist löschen"                    200 '{"action":"delete","id":"PlaylistId01","base_rev":1}'
 [[ $(plget "?id=PlaylistId01") == 404 ]] && echo "ok    Playlist gelöscht" || { echo "FEHLER Playlist nicht gelöscht"; FAILS=$((FAILS+1)); }
+# Team-Playlist: Mitglied gibt frei, Trainer sieht und bearbeitet
+JAR="$TMP/mitglied"
+MID=$(python3 -I -c "import sqlite3; print(sqlite3.connect('$TMP/floortag.sqlite').execute(\"select id from users where email='mitglied@example.org'\").fetchone()[0])")
+TPL='{"id":"TeamPlaylist","name":"Für das Team","items":[]}'
+plpost "Team-Playlist anlegen"               200 "{\"action\":\"put\",\"id\":\"TeamPlaylist\",\"base_rev\":0,\"data\":$TPL}"
+plpost "Team-Playlist freigeben"             200 "{\"action\":\"team\",\"id\":\"TeamPlaylist\",\"team_id\":$FTEAM}"
+plpost "Freigabe für fremdes Team"           404 "{\"action\":\"team\",\"id\":\"TeamPlaylist\",\"team_id\":999999}"
+JAR="$TMP/trainer"
+[[ $(plget "?team=1") == 200 ]] && expect "Trainer sieht die Team-Playlist ohne Adresse" "len(d['playlists']) == 1 and d['playlists'][0]['name'] == 'Für das Team' and d['playlists'][0]['can_edit'] and 'example.org' not in json.dumps(d)"
+plpost "Trainer bearbeitet die Team-Playlist" 200 "{\"action\":\"team_put\",\"von\":$MID,\"id\":\"TeamPlaylist\",\"base_rev\":1,\"data\":{\"id\":\"TeamPlaylist\",\"name\":\"Vom Trainer\",\"items\":[]}}"
+JAR="$TMP/mitglied"
+[[ $(plget "?id=TeamPlaylist") == 200 ]] && expect "Besitzer sieht die Änderung des Trainers" "d['rev'] == 2 and d['data']['name'] == 'Vom Trainer' and d['team_id'] == $FTEAM"
+JAR="$TMP/fremd"
+[[ $(plget "?von=$MID&id=TeamPlaylist") == 401 ]] && echo "ok    Team-Playlist ohne Anmeldung: 401" || { echo "FEHLER Team-Playlist ohne Anmeldung"; FAILS=$((FAILS+1)); }
+JAR="$TMP/mitglied"
+plpost "Team-Playlist wieder privat"         200 '{"action":"team","id":"TeamPlaylist","team_id":null}'
+JAR="$TMP/trainer"
+[[ $(plget "?von=$MID&id=TeamPlaylist") == 404 ]] && echo "ok    Privat: Trainer sieht sie nicht mehr" || { echo "FEHLER private Playlist sichtbar"; FAILS=$((FAILS+1)); }
+
 
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"

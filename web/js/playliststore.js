@@ -30,7 +30,7 @@ export function listPlaylists() {
   return out.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
 }
 function writeLocal(pl) {
-  if (pl) localStorage.setItem(KEY(pl.id), JSON.stringify(pl)); else return;
+  if (pl) localStorage.setItem(KEY(pl.id), JSON.stringify(pl));
 }
 // Speichern und (angemeldet) kurz danach abgleichen
 export function savePlaylist(pl) {
@@ -131,6 +131,7 @@ export async function syncPlaylists() {
   const { status, d } = await api('GET');
   if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
   const revs = new Map((d.playlists || []).map(p => [p.id, p.rev]));
+  ownTeams = new Map((d.playlists || []).filter(p => p.team_id != null).map(p => [p.id, { id: p.team_id, name: p.team_name }]));
   const todo = new Set(revs.keys());
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i) || '';
@@ -147,4 +148,52 @@ export async function syncPlaylists() {
   }
   if (out.changed) notify();
   return out;
+}
+
+// ===== Team-Playlisten =====
+// Eigene Playlisten, die für ein Team freigegeben sind: Map ID → { id, name } (aus dem letzten Abgleich)
+let ownTeams = new Map();
+export const teamOf = id => ownTeams.get(id) || null;
+
+// Eigene Teams (für die Auswahl „Sichtbar für“); null ohne Anmeldung
+export async function fetchMyTeams() {
+  if (!(await cloudUser())) return null;
+  const r = await fetch('api/teams.php', { credentials: 'same-origin', cache: 'no-store' });
+  if (!r.ok) return null;
+  return ((await r.json()).teams || []).map(t => ({ id: t.id, name: t.name, role: t.role }));
+}
+
+// Eigene Playlist für ein Team freigeben (teamId) bzw. wieder privat machen (null).
+// Vorher abgleichen, damit die Playlist am Account liegt.
+export async function setPlaylistTeam(id, teamId) {
+  const user = await cloudUser();
+  if (!user) throw new Error('Zum Freigeben musst du angemeldet sein.');
+  clearTimeout(timers.get(id)); timers.delete(id);
+  await serial(id, () => syncOne(user, id));
+  const { status, d } = await api('POST', { action: 'team', id, team_id: teamId });
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  if (teamId == null) ownTeams.delete(id); else ownTeams.set(id, { id: teamId, name: null });
+  return d;
+}
+
+// Playlisten anderer Mitglieder aus den eigenen Teams; null ohne Anmeldung
+export async function fetchTeamPlaylists() {
+  if (!(await cloudUser())) return null;
+  const { status, d } = await api('GET', null, '?team=1');
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return d.playlists || [];
+}
+// Eine Team-Playlist: { von, von_rolle, id, rev, team_id, team_name, can_edit, data } oder null (nicht freigegeben)
+export async function fetchTeamPlaylist(von, id) {
+  const { status, d } = await api('GET', null, `?von=${encodeURIComponent(von)}&id=${encodeURIComponent(id)}`);
+  if (status === 404 || status === 401) return null;
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return { ...d, data: cleanPlaylist(d.data) };
+}
+// Trainer speichern eine Team-Playlist: { rev } oder { conflict: aktuelle Fassung }
+export async function saveTeamPlaylist(von, id, baseRev, data) {
+  const { status, d } = await api('POST', { action: 'team_put', von: Number(von), id, base_rev: baseRev, data });
+  if (status === 409) return { conflict: d.current ? { ...d.current, data: cleanPlaylist(d.current.data) } : null };
+  if (status !== 200) throw new Error(d.error || `Fehler ${status}`);
+  return { rev: d.rev };
 }

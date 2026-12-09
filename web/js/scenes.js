@@ -157,6 +157,9 @@ export function loadGameState(data, video, { pub = null, league = null, entry = 
     return hasSyncData() ? 'team' : null;
   }
   restore();
+  // Die Szenen-Seite ist zum Zeigen und Weitergeben da (Präsentieren, Playlisten fürs Team, Teilen):
+  // Jugendspieler dort immer nur mit Rückennummer, auch wenn das in der eigenen Spielansicht abgeschaltet ist
+  state.hideYouth = true;
   const source = hasSyncData() ? 'own' : pub ? 'published' : null;
   if (source === 'published') applySyncFile(pub);
   return source;

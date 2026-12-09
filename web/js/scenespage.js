@@ -24,7 +24,7 @@ import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
 import { installShortcuts, SCENES_SHORTCUTS } from './shortcuts.js';
 import { createPlaylist, addScenes, sceneOf, moveItem, removeItem, setNote, shiftItem, rename, totalSec, gameCount, ID_RE } from './playlist.js';
-import { listPlaylists, getPlaylist, savePlaylist, deletePlaylist, syncPlaylists, onPlaylistsChanged } from './playliststore.js';
+import { listPlaylists, getPlaylist, savePlaylist, deletePlaylist, syncPlaylists, onPlaylistsChanged, teamOf, fetchMyTeams, setPlaylistTeam, fetchTeamPlaylists, fetchTeamPlaylist, saveTeamPlaylist } from './playliststore.js';
 import { cloudUser } from './cloud.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
@@ -47,7 +47,9 @@ const view = {
   overlayUntil: 0, // bis wann die Einblendung unten links steht (danach blendet sie aus, außer „Einblendung bleibt“)
   picked: new Set(), // angekreuzte Szenen (sceneKey) für „An Playlist anhängen“
   playlist: null, // geöffnete Playlist (?playlist=…): die Liste kommt dann aus ihren Momentaufnahmen
-  editNote: null // Eintrag der Playlist, dessen Notiz gerade bearbeitet wird
+  editNote: null, // Eintrag der Playlist, dessen Notiz gerade bearbeitet wird
+  plTeam: null, // Team-Playlist eines anderen Mitglieds: { von, von_rolle, rev, team_id, team_name, can_edit }
+  teamPls: null, myTeams: null // Team-Playlisten anderer und eigene Teams (angemeldet), für den Reiter und „Sichtbar für“
 };
 // Vorlieben fürs Präsentieren (nur diese werden gespeichert)
 const PRESENT_PREFS = 'floortag:present';
@@ -89,7 +91,11 @@ function readPrefs() {
 function updateUrl() {
   const url = new URL(location.href);
   url.search = '';
-  if (view.playlist) { url.searchParams.set('playlist', view.playlist.id); history.replaceState(null, '', url); return; }
+  if (view.playlist) {
+    url.searchParams.set('playlist', view.playlist.id);
+    if (view.plTeam) url.searchParams.set('von', view.plTeam.von);
+    history.replaceState(null, '', url); return;
+  }
   if (view.single) {
     url.searchParams.set('spiel', view.single.g.id);
     url.searchParams.set('video', view.single.video);
@@ -1052,22 +1058,57 @@ const plMeta = pl => {
   const n = pl.items.length, g = gameCount(pl);
   return `${n} ${n === 1 ? 'Szene' : 'Szenen'} · ${secText(totalSec(pl))}${n ? ` · ${g} ${g === 1 ? 'Spiel' : 'Spiele'}` : ''}`;
 };
-const plUrl = id => `szenen.html?playlist=${encodeURIComponent(id)}`;
+const plUrl = (id, von = null) => `szenen.html?playlist=${encodeURIComponent(id)}${von != null ? `&von=${encodeURIComponent(von)}` : ''}`;
 
 // Playlist ändern: speichern, neu zeichnen; die gerade laufende Szene bleibt ausgewählt
 function changePlaylist(next) {
-  if (next === view.playlist) return;
+  if (next === view.playlist || plReadOnly()) return;
   view.playlist = next;
-  try { savePlaylist(next); } catch (e) { showToast(e.message); }
+  if (view.plTeam) saveTeam(next); else { try { savePlaylist(next); } catch (e) { showToast(e.message); } }
   render();
 }
+// Team-Playlist eines anderen Mitglieds (nur Trainer): sofort am Account speichern, eins nach dem anderen.
+// Hat inzwischen jemand anders gespeichert, gilt dessen Fassung (Hinweis), die eigene Änderung ist dann verloren.
+let teamSave = Promise.resolve();
+function saveTeam(pl) {
+  const t = view.plTeam;
+  teamSave = teamSave.then(async () => {
+    if (view.plTeam !== t || view.playlist.id !== pl.id) return;
+    try {
+      const r = await saveTeamPlaylist(t.von, pl.id, t.rev, view.playlist);
+      if (r.conflict) {
+        if (!r.conflict.data) { showError('Diese Playlist ist für dich nicht mehr freigegeben.'); return; }
+        t.rev = r.conflict.rev; view.playlist = r.conflict.data;
+        showToast('Jemand hat die Playlist gerade geändert. Du siehst jetzt den neuen Stand; deine letzte Änderung fehlt darin.');
+        render();
+      } else t.rev = r.rev;
+    } catch (e) { showToast(`Speichern hat nicht geklappt: ${e.message}`); }
+  });
+}
+const plReadOnly = () => !!view.plTeam && !view.plTeam.can_edit;
+const roleName = r => (r === 'trainer' ? 'Trainer' : 'Mitglied');
 
 function renderPlaylistHead() {
-  const pl = view.playlist;
+  const pl = view.playlist, t = view.plTeam;
+  $('#plTeamNote').hidden = !pl || !t;
   if (!pl) return;
   if (document.activeElement !== $('#plName')) $('#plName').value = pl.name;
+  $('#plName').readOnly = plReadOnly();
   $('#plMeta').textContent = plMeta(pl);
   document.title = `FloorTag · ${pl.name}`;
+  $('#plDelete').hidden = !!t;
+  $('#plCopy').hidden = !t;
+  if (t) {
+    $('#plTeamNote').textContent = `Playlist aus „${t.team_name}“, angelegt von einem ${roleName(t.von_rolle)}. `
+      + (t.can_edit ? 'Als Trainer kannst du sie bearbeiten; Änderungen sieht das ganze Team sofort.' : 'Du kannst sie ansehen und präsentieren, aber nicht ändern. Mit „Als eigene Playlist kopieren“ bekommst du eine eigene Fassung.');
+  }
+  // Eigene Playlist: „Sichtbar für“ (nur mit Teams)
+  const teams = view.myTeams || [];
+  $('#plVisLabel').hidden = !!t || !teams.length;
+  if (!t && teams.length) {
+    const cur = teamOf(pl.id);
+    $('#plVis').innerHTML = `<option value="">Nur für mich</option>` + teams.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? 'selected' : ''}>Team „${esc(x.name)}“</option>`).join('');
+  }
 }
 
 const ARROW_UP = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
@@ -1075,10 +1116,10 @@ const ARROW_DOWN = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden=
 function renderPlaylistItems(el, list) {
   const pl = view.playlist;
   if (!pl.items.length) {
-    el.innerHTML = '<li class="ov-empty">Diese Playlist ist leer. Kreuz unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“.</li>';
+    el.innerHTML = `<li class="ov-empty">Diese Playlist ist leer.${view.plTeam ? '' : ' Kreuz unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“.'}</li>`;
     return;
   }
-  const order = new Map(pl.items.map((x, i) => [x.id, i]));
+  const order = new Map(pl.items.map((x, i) => [x.id, i])), ro = plReadOnly();
   el.innerHTML = list.map((s, i) => {
     const { where, detail } = sceneText(s);
     const cur = view.current === sceneKey(s), pos = order.get(s.pk), editing = view.editNote === s.pk;
@@ -1093,17 +1134,17 @@ function renderPlaylistItems(el, list) {
         </button>
         ${editing ? `<div class="pl-noteedit"><input data-note-input="${esc(s.pk)}" maxlength="200" value="${esc(s.note)}" placeholder="z. B. „Achtet auf die Staffelung links“" aria-label="Notiz zur Szene">
           <button class="btn small" data-note-done="${esc(s.pk)}">Fertig</button></div>` : ''}
-        ${cur || editing ? `<div class="pl-tools" role="group" aria-label="Szene anpassen">
+        ${(cur || editing) && !ro ? `<div class="pl-tools" role="group" aria-label="Szene anpassen">
           <span>Beginn</span><button class="btn small ghost" data-shift="start:-1:${esc(s.pk)}">−1 s</button><button class="btn small ghost" data-shift="start:1:${esc(s.pk)}">+1 s</button>
           <span>Ende</span><button class="btn small ghost" data-shift="end:-1:${esc(s.pk)}">−1 s</button><button class="btn small ghost" data-shift="end:1:${esc(s.pk)}">+1 s</button>
           ${editing ? '' : `<button class="btn small ghost" data-note="${esc(s.pk)}">${s.note ? 'Notiz ändern' : 'Notiz'}</button>`}
         </div>` : ''}
       </div>
-      <div class="pl-side">
+      ${ro ? '' : `<div class="pl-side">
         <button class="tr-link" data-move="-1:${esc(s.pk)}" title="Nach oben" aria-label="Nach oben" ${pos === 0 || view.shuffle ? 'disabled' : ''}>${ARROW_UP}</button>
         <button class="tr-link" data-move="1:${esc(s.pk)}" title="Nach unten" aria-label="Nach unten" ${pos === pl.items.length - 1 || view.shuffle ? 'disabled' : ''}>${ARROW_DOWN}</button>
         <button class="tr-link" data-remove="${esc(s.pk)}" title="Aus der Playlist entfernen" aria-label="Aus der Playlist entfernen">✕</button>
-      </div></li>`;
+      </div>`}</li>`;
   }).join('');
   if (view.editNote) { const inp = el.querySelector('[data-note-input]'); if (inp && document.activeElement !== inp) inp.focus(); }
 }
@@ -1114,15 +1155,27 @@ function renderPlaylists() {
   $('#plStoreNote').textContent = plStore;
   const all = listPlaylists();
   $('#playlistList').innerHTML = all.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
-    <thead><tr><th>Playlist</th><th>Szenen</th><th>Geändert</th><th></th></tr></thead>
+    <thead><tr><th>Deine Playlisten</th><th>Szenen</th><th>Sichtbar für</th><th>Geändert</th><th></th></tr></thead>
     <tbody>${all.map(pl => `<tr>
       <td><a href="${esc(plUrl(pl.id))}"><strong>${esc(pl.name)}</strong></a></td>
       <td>${esc(plMeta(pl))}</td>
+      <td>${teamOf(pl.id) ? `Team „${esc(teamOf(pl.id).name || teamName(teamOf(pl.id).id))}“` : 'nur dich'}</td>
       <td class="ov-d">${esc(pl.updated ? ago(pl.updated) : '')}</td>
       <td class="ov-a"><a class="btn small" href="${esc(plUrl(pl.id))}">Öffnen</a> <button class="btn small quiet" data-pl-del="${esc(pl.id)}">Löschen</button></td>
     </tr>`).join('')}</tbody></table></div>`
     : '<p class="ov-empty">Noch keine Playlist. Kreuz unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“.</p>';
+  const tp = view.teamPls || [];
+  $('#teamPlaylists').innerHTML = tp.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
+    <thead><tr><th>Aus deinen Teams</th><th>Szenen</th><th>Team</th><th>Geändert</th><th></th></tr></thead>
+    <tbody>${tp.map(p => `<tr>
+      <td><a href="${esc(plUrl(p.id, p.von))}"><strong>${esc(p.name)}</strong></a></td>
+      <td>${p.items} ${p.items === 1 ? 'Szene' : 'Szenen'}</td>
+      <td>„${esc(p.team_name)}“, von einem ${roleName(p.von_rolle)}${p.can_edit ? '' : ' · nur lesen'}</td>
+      <td class="ov-d">${esc(p.updated ? ago(p.updated) : '')}</td>
+      <td class="ov-a"><a class="btn small" href="${esc(plUrl(p.id, p.von))}">Öffnen</a></td>
+    </tr>`).join('')}</tbody></table></div>` : '';
 }
+const teamName = id => ((view.myTeams || []).find(t => t.id === id) || {}).name || 'Team';
 
 // Löschen mit Rückfrage; „Rückgängig“ legt sie wieder an
 function removePlaylist(pl) {
@@ -1221,6 +1274,23 @@ $('#plName').addEventListener('change', e => {
   if (next === view.playlist) e.target.value = view.playlist.name; else changePlaylist(next);
 });
 $('#plName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#plVis').addEventListener('change', async e => {
+  const pl = view.playlist; if (!pl || view.plTeam) return;
+  const teamId = e.target.value ? Number(e.target.value) : null;
+  e.target.disabled = true;
+  try {
+    await setPlaylistTeam(pl.id, teamId);
+    showToast(teamId ? `„${pl.name}“ ist jetzt für das Team „${teamName(teamId)}“ sichtbar. Trainer des Teams können sie bearbeiten.` : `„${pl.name}“ ist jetzt nur für dich sichtbar.`);
+  } catch (err) { showToast(`Das hat nicht geklappt: ${err.message}`); }
+  e.target.disabled = false;
+  renderPlaylistHead();
+});
+$('#plCopy').addEventListener('click', () => {
+  const src = view.playlist; if (!src) return;
+  const copy = { ...createPlaylist(`${src.name} (Kopie)`), items: src.items.map(x => ({ ...x })) };
+  try { savePlaylist(copy); } catch (e) { showToast(e.message); return; }
+  location.href = plUrl(copy.id);
+});
 $('#plDelete').addEventListener('click', () => { if (removePlaylist(view.playlist)) location.href = 'szenen.html'; });
 $('#playlistList').addEventListener('click', e => {
   const b = e.target.closest('[data-pl-del]');
@@ -1228,6 +1298,15 @@ $('#playlistList').addEventListener('click', e => {
 });
 
 // Playlist öffnen (?playlist=…): keine Liga, kein Team, keine Spiele laden
+async function openTeamPlaylist(id, von) {
+  let r = null;
+  try { r = ID_RE.test(id) && /^\d{1,9}$/.test(von) ? await fetchTeamPlaylist(von, id) : null; } catch (e) { showError(e.message); return false; }
+  if (!r || !r.data) { showError('Diese Playlist ist für dich nicht (mehr) freigegeben. Bist du angemeldet und noch im Team?'); view.tab = 'playlists'; return false; }
+  view.playlist = r.data;
+  view.plTeam = { von: r.von, von_rolle: r.von_rolle, rev: r.rev, team_id: r.team_id, team_name: r.team_name, can_edit: r.can_edit };
+  view.team = null;
+  return true;
+}
 function openPlaylist(id) {
   const pl = ID_RE.test(id) ? getPlaylist(id) : null;
   if (!pl) { showError('Diese Playlist gibt es in diesem Browser nicht. Angemeldet erscheint sie nach dem Abgleich mit deinem Account.'); view.tab = 'playlists'; return false; }
@@ -1238,7 +1317,7 @@ function openPlaylist(id) {
 }
 // Nach einem Abgleich mit dem Account: Liste bzw. geöffnete Playlist neu holen
 onPlaylistsChanged(() => {
-  if (view.playlist) {
+  if (view.playlist && !view.plTeam) {
     const fresh = getPlaylist(view.playlist.id);
     if (!fresh) { showToast('Diese Playlist wurde auf einem anderen Gerät gelöscht.'); }
     else view.playlist = fresh;
@@ -1247,11 +1326,12 @@ onPlaylistsChanged(() => {
 });
 async function syncPlaylistsNow() {
   try {
-    const r = await syncPlaylists();
+    const [r, tp, teams] = await Promise.all([syncPlaylists(), fetchTeamPlaylists().catch(() => null), fetchMyTeams().catch(() => null)]);
+    view.teamPls = tp; view.myTeams = teams;
     plStore = r ? 'In diesem Browser gespeichert und mit deinem Account abgeglichen.' : 'In diesem Browser gespeichert. Angemeldet erscheinen deine Playlisten auf allen Geräten.';
     if (r && r.errors) plStore += ' Ein Teil ließ sich gerade nicht abgleichen.';
   } catch (e) { plStore = 'In diesem Browser gespeichert. Der Abgleich mit dem Account klappt gerade nicht.'; }
-  if (!view.playlist) renderPlaylists();
+  if (!view.playlist) renderPlaylists(); else renderPlaylistHead();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncPlaylistsNow(); });
 
@@ -1368,7 +1448,8 @@ async function init() {
   const plId = params.get('playlist');
   if (plId) {
     await Promise.race([syncPlaylistsNow(), new Promise(ok => setTimeout(ok, 4000))]);
-    if (openPlaylist(plId)) { render(); return; }
+    const von = params.get('von');
+    if (von ? await openTeamPlaylist(plId, von) : openPlaylist(plId)) { render(); return; }
   } else syncPlaylistsNow();
   if (params.get('reiter') === 'playlisten') view.tab = 'playlists';
   // Einzelspiel aus der Spielansicht bzw. einem Teilen-Link
