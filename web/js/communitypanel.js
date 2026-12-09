@@ -9,7 +9,7 @@ import { esc, ago } from './format.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export function mountCommunity(section, { current, toast }) {
+export function mountCommunity(section, { current, toast, noSyncHint = 'Veröffentliche zuerst oben den Sync dieses Videos. Ohne ihn fehlen den anderen die Zeiten der Tore.' }) {
   const panel = section.querySelector('[data-panel]');
   let info = null; // { key, mine, data } für Spiel und Video, die gerade gelten
   let busy = false;
@@ -48,7 +48,7 @@ export function mountCommunity(section, { current, toast }) {
       <p class="note">Es gelten die <a href="nutzungsbedingungen.html" target="_blank">Nutzungsbedingungen</a>: sachlich, nach bestem Wissen, nichts Rechtswidriges. Andere können veröffentlichte Tags übernehmen und weiterverwenden.</p>`;
     if (mine && mine.hidden) return `${what}<p class="note warn">Deine Community-Ebene zu diesem Video wurde nach einer Meldung ausgeblendet. Andere sehen sie nicht mehr. Du kannst sie zurückziehen; bei Fragen schreib an den Betreiber (Impressum).</p>
       <div class="actions"><button class="btn small quiet" data-cm-withdraw>Zurückziehen</button></div>`;
-    if (!cur.hasPublishedSync) return `${what}<p class="note">Veröffentliche zuerst oben den Sync dieses Videos. Ohne ihn fehlen den anderen die Zeiten der Tore.</p>`;
+    if (!cur.hasPublishedSync) return `${what}<p class="note">${noSyncHint}</p>`;
     const empty = !stats.tags && !stats.goals;
     if (!mine) return `${what}<div class="actions"><button class="btn small" data-cm-publish ${empty || busy ? 'disabled' : ''}>Für die Community veröffentlichen</button></div>
       ${empty ? '<p class="note">Noch nichts dabei, was sich ohne Personenbezug veröffentlichen lässt.</p>' : ''}`;

@@ -20,11 +20,15 @@ import { installTooltips } from './tooltip.js';
 import * as yt from './player.js';
 import { groupByDay, defaultDay, dayRange } from './schedule.js';
 import { buildBackup, readBackup, planImport, importSummary } from './backup.js';
-import { syncAll, cloudUser, removeEverywhere, schedulePush } from './cloud.js';
+import { syncAll, cloudUser, removeEverywhere, schedulePush, fetchSharedList } from './cloud.js';
+import { readOwnTags } from './storage.js';
+import { mountTeamShare } from './teamsharepanel.js';
+import { mountCommunity } from './communitypanel.js';
+import { fetchAllMyCommunity } from './communitystore.js';
 import { onLocalChange } from './storage.js';
 
 const $ = s => document.querySelector(s);
-const view = { tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
+const view = { shares: new Map(), shareOpen: null, syncIndex: null, tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
 // Reiter „Tore“: Spiele mit Daten, Zeilen aller Tore, offenes und laufendes Tor
 const gl = { loading: null, games: [], rows: [], loaded: null, open: null, current: null, onlyOpen: true, team: '', which: 'all', pending: null };
 
@@ -226,10 +230,70 @@ function renderMine(games) {
         <a class="btn small" href="${gameUrl(g.gameId, g.video)}">Öffnen</a>
         ${describeButton(g, m.progress)}
         ${m.leagueId ? `<button class="btn small ghost" data-open-league="${m.leagueId}">Liga ansehen</button>` : ''}
+        ${cloudOn && /^[\w-]{11}$/.test(g.video) ? `<button class="btn small ghost" data-share-open="${g.gameId}:${esc(g.video)}" aria-expanded="${view.shareOpen === `${g.gameId}:${g.video}`}">Teilen</button>` : ''}
         <button class="btn small quiet" data-remove="${g.gameId}:${esc(g.video)}" aria-label="Spiel aus diesem Browser löschen">Löschen</button>
       </div>
+      ${sharedLine(g)}
+      ${view.shareOpen === `${g.gameId}:${g.video}` ? `<div class="ov-share" data-share-box="${g.gameId}:${esc(g.video)}">
+        <section class="ov-share-part" data-share-team><h3>Im Team teilen</h3><div data-panel><p class="note">Wird geladen …</p></div></section>
+        <section class="ov-share-part" data-share-comm><h3>Für die Community veröffentlichen</h3><div data-panel><p class="note">Wird geladen …</p></div></section>
+      </div>` : ''}
     </article>`;
   }).join('');
+  mountShare(games);
+}
+
+// ===== Teilen aus der Übersicht (nur angemeldet) =====
+// Dieselben Bereiche wie in der Spielansicht: „Im Team teilen“ und „Für die Community veröffentlichen“.
+// Die Karte zeigt, was schon geteilt ist (eigene Freigaben aus ?geteilt=1, eigene Community-Ebenen).
+function sharedLine(g) {
+  const s = view.shares.get(`${g.gameId}:${g.video}`);
+  if (!s || (!s.teams.length && !s.comm)) return '';
+  const parts = [];
+  if (s.teams.length) parts.push(`Im Team: ${s.teams.map(n => `„${esc(n)}“`).join(', ')}`);
+  if (s.comm) parts.push(s.comm.hidden ? 'Community: ausgeblendet' : `Community: Version ${s.comm.version}`);
+  return `<div class="ov-shared">${parts.join(' · ')}</div>`;
+}
+async function loadShares() {
+  if (!cloudOn) return;
+  const shares = new Map();
+  const at = (g, v) => { const k = `${g}:${v}`; if (!shares.has(k)) shares.set(k, { teams: [], comm: null }); return shares.get(k); };
+  try {
+    for (const s of (await fetchSharedList()) || []) if (s.mine) at(s.game_id, s.video_id).teams.push(s.team_name);
+    for (const l of await fetchAllMyCommunity()) at(l.game_id, l.video_id).comm = { version: l.version, hidden: l.hidden };
+  } catch (e) { return; }
+  view.shares = shares;
+}
+async function hasPublishedSync(video) {
+  if (!view.syncIndex) { try { view.syncIndex = (await fetchIndex()) || {}; } catch (e) { view.syncIndex = {}; } }
+  return !!view.syncIndex[video];
+}
+let shareToast = null;
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.hidden = false;
+  clearTimeout(shareToast); shareToast = setTimeout(() => { t.hidden = true; }, 6000);
+}
+// Bereiche der geöffneten Karte einhängen; nach jeder Änderung die Zeile „Im Team … · Community …“ neu
+async function mountShare(games) {
+  const box = view.shareOpen && document.querySelector(`[data-share-box="${CSS.escape(view.shareOpen)}"]`);
+  if (!box) return;
+  const [gameId, ...rest] = view.shareOpen.split(':'); const video = rest.join(':');
+  const cur = { gameId: Number(gameId), videoId: video, hasPublishedSync: await hasPublishedSync(video), layer: readOwnTags(Number(gameId), video) };
+  if (!box.isConnected) return;
+  const after = async text => {
+    toast(text);
+    await loadShares();
+    const line = box.parentElement.querySelector('.ov-shared');
+    const g = games.find(x => x.gameId === cur.gameId && x.video === video);
+    const html = g ? sharedLine(g) : '';
+    if (line) line.outerHTML = html || '<div hidden></div>'; else if (html) box.insertAdjacentHTML('beforebegin', html);
+  };
+  const team = mountTeamShare(box.querySelector('[data-share-team]'), { current: () => cur, toast: after });
+  const comm = mountCommunity(box.querySelector('[data-share-comm]'), {
+    current: () => cur, toast: after,
+    noSyncHint: `Veröffentliche zuerst den Sync dieses Videos (<a href="${esc(gameUrl(cur.gameId, video))}&modus=sync">Spiel öffnen</a> → „Veröffentlichen“). Ohne ihn fehlen den anderen die Zeiten der Tore.`
+  });
+  team.refresh(); comm.refresh();
 }
 
 // ===== Zuletzt gesynct: veröffentlichte Syncs aller, das neueste zuerst =====
@@ -596,6 +660,7 @@ async function init() {
   setTab(imported ? 'mine' : wantGoals ? 'goals' : fromUrl || !games.length ? 'league' : 'mine');
   renderMine(games);
   showImportReport();
+  $('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
   $('#backupBtn').addEventListener('click', downloadBackup);
   $('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreBackup(f); });
   $('#backupReport').addEventListener('click', e => {
@@ -618,6 +683,7 @@ async function init() {
     if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
   }
   if (wantGoals) loadGoalsOnce(games);
+  if (cloudOn) { await loadShares(); renderMine(games); }
 
   document.querySelectorAll('[data-otab]').forEach(b => b.addEventListener('click', () => {
     setTab(b.dataset.otab);
@@ -639,6 +705,8 @@ async function init() {
     if (lg) { setTab('league'); loadLeague(lg.dataset.openLeague, games); return; }
     const step = e.target.closest('[data-day-step]');
     if (step) { stepDay(Number(step.dataset.dayStep), games); return; }
+    const sh = e.target.closest('[data-share-open]');
+    if (sh) { view.shareOpen = view.shareOpen === sh.dataset.shareOpen ? null : sh.dataset.shareOpen; renderMine(games); return; }
     const rm = e.target.closest('[data-remove]');
     if (rm) {
       const [gameId, ...video] = rm.dataset.remove.split(':');

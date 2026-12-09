@@ -7,6 +7,7 @@
  * GET ?spiele=1,2,3           → { games: { "1": { … beste Ebene … } } }   (höchstens 100 Spiele)
  * GET ?id=N[&version=n]       → { id, …, shown_version, versions: [{ version, created, tags, goals }], data }   (404: keine)
  * GET ?eigene=1&video=V       → { layer: { …, hidden } | null }   nur angemeldet
+ * GET ?eigene=1               → { layers: [{ …, hidden }] }   alle eigenen Ebenen, nur angemeldet
  * POST (JSON):
  *   { action: publish, video, game_id, data }   → { id, version, updated, tags, goals }   nur angemeldet
  *   { action: withdraw, video }                  → { withdrawn: bool }                     nur angemeldet
@@ -79,6 +80,7 @@ try {
     if ($method === 'GET') {
         if (isset($_GET['eigene'])) {
             if ($uid === null) respond(401, ['error' => 'Bitte melde dich an.']);
+            if (!isset($_GET['video'])) respond(200, ['layers' => ft_community_mine_all($db, $uid)]);
             if (!ft_community_video_ok($_GET['video'] ?? null)) respond(400, ['error' => 'Ungültiges Video.']);
             respond(200, ['layer' => ft_community_mine($db, $uid, $_GET['video'])]);
         }

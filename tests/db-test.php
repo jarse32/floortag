@@ -409,6 +409,7 @@ try {
     check('Community: ausgeblendet wird nicht mehr ausgeliefert, Besitzer sieht es', ft_community_get($db, $p1['id']) === null && count(ft_community_list($db, 'Comm_Vid_01')) === 1
         && ft_community_mine($db, $cA, 'Comm_Vid_01')['hidden'] === true && $cfail(fn() => ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, $layerIn)) === 403);
     ft_community_hide($db, $p1['id'], false);
+    check('Community: alle eigenen Ebenen', count(ft_community_mine_all($db, $cA)) === 1 && ft_community_mine_all($db, $cA)[0]['video_id'] === 'Comm_Vid_01');
     check('Community: zurückziehen löscht Ebene und Versionen', ft_community_withdraw($db, $cA, 'Comm_Vid_01') && !ft_community_withdraw($db, $cA, 'Comm_Vid_01')
         && ft_community_mine($db, $cA, 'Comm_Vid_01') === null
         && (int) $db->query('SELECT COUNT(*) FROM community_versions WHERE layer_id = ' . $p1['id'])->fetchColumn() === 0);

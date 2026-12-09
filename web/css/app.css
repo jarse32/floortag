@@ -846,3 +846,10 @@ main.terms-page h2 { margin-top: 1.4rem; }
 .pl-comm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 1.4rem 0 .5rem; }
 .pl-comm-head h3 { margin: 0; font: 700 1.05rem var(--display); }
 .pl-comm-head input { padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; min-width: 14rem; }
+
+/* Teilen aus der Übersicht „Deine Spiele“ */
+.ov-shared { grid-column: 1 / -1; font-size: .85rem; color: var(--pine); }
+.ov-share { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .8rem 1.4rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.ov-share-part h3 { margin: 0 0 .3rem; font: 700 1rem var(--display); }
+.ov-share-part .note { font-size: .85rem; }
+.ov-actions [aria-expanded="true"] { background: var(--pine); color: var(--bg); border-color: var(--pine); }

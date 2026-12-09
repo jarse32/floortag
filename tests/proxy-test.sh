@@ -439,6 +439,7 @@ cpost "Community melden ohne Text"           400 "{\"action\":\"report\",\"id\":
 [[ $(mails) == $((BEFORE + 1)) ]] && echo "ok    Meldung geht per Mail an den Betreiber" || { echo "FEHLER keine Mail zur Meldung"; FAILS=$((FAILS+1)); }
 JAR="$TMP/trainer"
 [[ $(cget "?eigene=1&video=lfIFpRsE55I") == 200 ]] && expect "Community: eigene Ebene" "d['layer']['id'] == $CID and d['layer']['mine'] and not d['layer']['hidden']"
+[[ $(cget "?eigene=1") == 200 ]] && expect "Community: alle eigenen Ebenen" "len(d['layers']) == 1 and d['layers'][0]['id'] == $CID and d['layers'][0]['video_id'] == 'lfIFpRsE55I'"
 cpost "Community zurückziehen"               200 '{"action":"withdraw","video":"lfIFpRsE55I"}'
 [[ $(cget "?id=$CID") == 404 ]] && echo "ok    Zurückgezogen: nicht mehr lesbar" || { echo "FEHLER Community nach Zurückziehen lesbar"; FAILS=$((FAILS+1)); }
 CPL='{"id":"CommPlayl-01","name":"Überzahl","items":[{"id":"aaaaaaaa","g":58668,"v":"lfIFpRsE55I","s":10,"e":20,"code":"Tor BAL","labels":[["Spielstand","1:0"],["Spieler","#7 Spieler Heim 7"]],"note":"Spieler Heim 7"}]}'

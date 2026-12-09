@@ -148,6 +148,13 @@ function ft_community_mine(PDO $db, int $uid, string $video): ?array {
     return $r ? community_public($r, $uid) + ['hidden' => (bool) $r['hidden']] : null;
 }
 
+// Alle eigenen Ebenen (für die Übersicht „Deine Spiele“), auch ausgeblendete
+function ft_community_mine_all(PDO $db, int $uid): array {
+    $st = $db->prepare('SELECT * FROM community_layers WHERE user_id = ? ORDER BY updated DESC');
+    $st->execute([$uid]);
+    return array_map(fn($r) => community_public($r, $uid) + ['hidden' => (bool) $r['hidden']], $st->fetchAll());
+}
+
 // Veröffentlichen: neue Version der eigenen Ebene (bzw. neue Ebene). $data als Objekt.
 function ft_community_publish(PDO $db, int $uid, string $video, int $gameId, $data, ?string $now = null): array {
     $now ??= ft_now();

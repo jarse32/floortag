@@ -38,6 +38,12 @@ export async function fetchCommunityLayer(id, version = null) {
   return { ...d, tagLayer: fromCommunity(d.data) };
 }
 // Eigene Ebene eines Videos (oder null); null auch ohne Anmeldung
+// Alle eigenen Ebenen (Übersicht), angemeldet
+export async function fetchAllMyCommunity() {
+  const { status, d } = await api('GET', null, '?eigene=1');
+  if (status !== 200) fail(status, d);
+  return d.layers || [];
+}
 export async function fetchMyCommunity(video) {
   const { status, d } = await api('GET', null, `?eigene=1&video=${encodeURIComponent(video)}`);
   if (status === 401) return null;
