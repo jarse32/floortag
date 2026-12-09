@@ -827,3 +827,8 @@ main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5r
 .ov-cloud.warn::before { content: none; }
 .ts-teams { display: flex; flex-direction: column; gap: .3rem; margin: .4rem 0; }
 .ts-on { color: var(--pine); }
+
+/* Melden einer Community-Ebene */
+.rp-field { display: flex; flex-direction: column; gap: .3rem; margin: .6rem 0; font-size: .9rem; }
+.rp-field textarea, .rp-field input { padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+#communityNote select { margin: 0 .3rem; font: inherit; }

@@ -127,6 +127,10 @@ function ft_delete_user(PDO $db, int $userId): void {
         $db->prepare('DELETE FROM team_members WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM state_shares WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM playlists WHERE user_id = ?')->execute([$userId]);
+        // Community-Ebenen samt Versionen und Meldungen (SQLite prüft Fremdschlüssel nicht immer)
+        $db->prepare('DELETE FROM community_reports WHERE layer_id IN (SELECT id FROM community_layers WHERE user_id = ?)')->execute([$userId]);
+        $db->prepare('DELETE FROM community_versions WHERE layer_id IN (SELECT id FROM community_layers WHERE user_id = ?)')->execute([$userId]);
+        $db->prepare('DELETE FROM community_layers WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM user_states WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);

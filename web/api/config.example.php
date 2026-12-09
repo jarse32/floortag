@@ -18,4 +18,5 @@ define('FLOORTAG_SMTP_PORT', 465);
 define('FLOORTAG_SMTP_USER', '');          // z. B. noreply@floorballdashboard.app
 define('FLOORTAG_SMTP_PASS', '');
 define('FLOORTAG_MAIL_FROM', '');          // Absender, meist gleich dem Benutzer
+define('FLOORTAG_REPORT_TO', '');          // Empfänger der Meldungen zu Community-Tags; leer = FLOORTAG_MAIL_FROM
 define('FLOORTAG_BASE_URL', 'https://tag.floorballdashboard.app'); // Ziel der Links in den Mails

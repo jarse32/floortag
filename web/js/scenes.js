@@ -143,7 +143,8 @@ const DEFAULTS = Object.fromEntries(SETTINGS.map(k => [k, state[k]]));
 // Lädt ein Spiel mit eigenem Stand (aus diesem Browser) oder veröffentlichtem Sync; speichert nie etwas
 // Mit entry (aus dem Teilen-Link eines Teams) gilt allein der Stand aus dem Link, der eigene bleibt unberührt.
 // Mit team ({ sync, tags }, im Team freigegebener Stand eines anderen Accounts) gilt dieser, Jugendspieler nur mit Nummer.
-export function loadGameState(data, video, { pub = null, league = null, entry = null, team = null } = {}) {
+// community: Tag-Ebene einer Community-Ebene (fromCommunity); gilt statt der eigenen Tags, der Sync bleibt eigener bzw. veröffentlichter
+export function loadGameState(data, video, { pub = null, league = null, entry = null, team = null, community = null } = {}) {
   prepareGame(data);
   Object.assign(state, DEFAULTS);
   state.videoId = video;
@@ -160,8 +161,12 @@ export function loadGameState(data, video, { pub = null, league = null, entry = 
   // Die Szenen-Seite ist zum Zeigen und Weitergeben da (Präsentieren, Playlisten fürs Team, Teilen):
   // Jugendspieler dort immer nur mit Rückennummer, auch wenn das in der eigenen Spielansicht abgeschaltet ist
   state.hideYouth = true;
-  const source = hasSyncData() ? 'own' : pub ? 'published' : null;
+  let source = hasSyncData() ? 'own' : pub ? 'published' : null;
   if (source === 'published') applySyncFile(pub);
+  if (community && source) {
+    state.tags = community.tags; state.complete = community.complete; state.lineups = {}; state.goalDesc = community.goalDesc;
+    source = 'community';
+  }
   return source;
 }
 

@@ -26,6 +26,9 @@ import { installShortcuts, SCENES_SHORTCUTS } from './shortcuts.js';
 import { createPlaylist, addScenes, sceneOf, moveItem, removeItem, setNote, shiftItem, rename, totalSec, gameCount, ID_RE } from './playlist.js';
 import { listPlaylists, getPlaylist, savePlaylist, deletePlaylist, syncPlaylists, onPlaylistsChanged, teamOf, fetchMyTeams, setPlaylistTeam, fetchTeamPlaylists, fetchTeamPlaylist, saveTeamPlaylist } from './playliststore.js';
 import { cloudUser } from './cloud.js';
+import { fetchCommunityBest, fetchCommunityList, fetchCommunityLayer, reportCommunity } from './communitystore.js';
+import { REPORT_REASONS } from './community.js';
+import { readOwnTags } from './storage.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
 const $ = s => document.querySelector(s);
@@ -174,6 +177,7 @@ async function loadTeam(team) {
   const entries = new Map(shared ? shared.gs.map(e => [Number(e.g), e]) : []);
   const pubByGame = new Map();
   const teamByGame = shared ? new Map() : await teamStates();
+  const commByGame = shared ? new Map() : await fetchCommunityBest(view.schedule.games.filter(g => sideOf(g, team) && g.result).map(g => g.id)).catch(() => new Map());
   if (!shared) try {
     for (const [video, entry] of Object.entries(await fetchIndex() || {})) {
       const prev = pubByGame.get(entry.game_id);
@@ -184,11 +188,11 @@ async function loadTeam(team) {
     const mine = local.get(Number(g.id)) || [];
     const own = mine.find(x => x.synced) || null;
     const pub = pubByGame.get(Number(g.id)) || null, entry = entries.get(Number(g.id)) || null;
-    const fromTeam = teamByGame.get(Number(g.id)) || null;
-    // Reihenfolge: eigener Stand mit Tags, im Team freigegebener Stand, eigener Sync ohne Tags, veröffentlichter Sync
+    const fromTeam = teamByGame.get(Number(g.id)) || null, fromCommunity = commByGame.get(Number(g.id)) || null;
+    // Reihenfolge: eigener Stand mit Tags, im Team freigegebener Stand, Community-Tags, eigener Sync ohne Tags, veröffentlichter Sync
     const ownTags = own ? own.tags > 0 : false;
-    const source = shared ? (entry ? 'shared' : null) : own && (ownTags || !fromTeam) ? 'own' : fromTeam ? 'team' : pub ? 'published' : null;
-    return { ...g, side: sideOf(g, team), own, pub, entry, fromTeam, tags: Math.max(0, ...mine.map(x => x.tags)), source, scenes: 0, error: null };
+    const source = shared ? (entry ? 'shared' : null) : own && ownTags ? 'own' : fromTeam ? 'team' : fromCommunity ? 'community' : own ? 'own' : pub ? 'published' : null;
+    return { ...g, side: sideOf(g, team), own, pub, entry, fromTeam, fromCommunity, tags: Math.max(0, ...mine.map(x => x.tags)), source, scenes: 0, error: null };
   }).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   view.scenes = [];
   document.querySelector('.sc-tabs').hidden = false;
@@ -199,16 +203,19 @@ async function loadTeam(team) {
   for (const [n, g] of todo.entries()) {
     $('#loadNote').textContent = `Szenen werden geladen … ${n} von ${todo.length} Spielen`;
     try {
-      const entry = g.entry, ft = g.source === 'team' ? g.fromTeam : null;
-      const video = entry ? entry.vid : ft ? ft.video_id : g.own ? g.own.video : g.pub.video;
+      const entry = g.entry, ft = g.source === 'team' ? g.fromTeam : null, fc = g.source === 'community' ? g.fromCommunity : null;
+      const video = entry ? entry.vid : ft ? ft.video_id : fc ? fc.video_id : g.own ? g.own.video : g.pub.video;
+      const comm = fc ? await fetchCommunityLayer(fc.id) : null;
+      if (fc && !comm) throw new Error('Diese Community-Tags gibt es nicht mehr.');
+      if (comm) g.tags = comm.tagLayer.tags.length;
       const data = await getJson(`api/game.php?id=${encodeURIComponent(g.id)}`);
       const teamState = ft ? await fetchSharedState(ft.team_id, ft.von, g.id, ft.video_id) : null;
       if (ft && !teamState) throw new Error('Die Freigabe wurde gerade zurückgenommen.');
       // Veröffentlichter Sync: im Teilen-Link die genannte Version, sonst die neueste
-      const needPub = entry ? !entry.s && entry.pv : g.source === 'published';
+      const needPub = entry ? !entry.s && entry.pv : g.source === 'published' || g.source === 'community';
       const res = needPub ? (await fetchPublished(video, entry ? entry.pv : undefined)) || {} : {};
       if (run !== view.run) return; // inzwischen ein anderes Team gewählt
-      loaded.push({ g, data, pub: res.sync || null, pubVersion: res.version || null, video, entry, team: teamState });
+      loaded.push({ g, data, pub: res.sync || null, pubVersion: res.version || null, video, entry, team: teamState, community: comm ? comm.tagLayer : null });
     } catch (e) { g.error = e.message; }
   }
   if (run !== view.run) return;
@@ -239,7 +246,7 @@ async function loadTeam(team) {
 }
 // Ein geladenes Spiel in den Zustand holen (ohne await, siehe loadTeam); gibt die Quelle zurück
 function loadLoaded(x) {
-  return loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league, entry: x.entry, team: x.team });
+  return loadGameState(x.data, x.video, { pub: x.pub, league: view.schedule.league, entry: x.entry, team: x.team, community: x.community });
 }
 
 // ===== Im Team freigegebene Stände (Etappe 4, Schritt 5b) =====
@@ -264,6 +271,52 @@ async function teamStates() {
   }
   return map;
 }
+
+// ===== Community-Tags (Einzelspiel): Herkunft, Auswahl der Ebene, Melden =====
+function showCommunityNote(c) {
+  const el = $('#communityNote');
+  el.hidden = !c;
+  if (!c) return;
+  const opts = c.list.length > 1 ? ` <select data-community-pick aria-label="Community-Ebene wählen">${c.list.map((l, i) => `<option value="${esc(l.id)}" ${l.id === c.info.id ? 'selected' : ''}>${i === 0 ? 'Vollständigste' : `Ebene ${i + 1}`}: ${l.tags} Tags, ${l.goals} Tore${l.mine ? ' (deine)' : ''}</option>`).join('')}</select>` : '';
+  el.innerHTML = `Du siehst Tags und Torbeschreibungen aus der Community${c.info.mine ? ' (deine eigene Veröffentlichung)' : ''}: ${c.info.tags} ${c.info.tags === 1 ? 'Tag' : 'Tags'}, ${c.info.goals} ${c.info.goals === 1 ? 'beschriebenes Tor' : 'beschriebene Tore'}, ohne Spieler.${opts}
+    <button class="tr-link" data-report="${esc(c.info.id)}:${esc(c.info.version)}">Melden</button>`;
+}
+$('#communityNote').addEventListener('change', async e => {
+  const sel = e.target.closest('[data-community-pick]');
+  if (!sel || !view.single || !view.single.community) return;
+  const c = view.single.community, info = c.list.find(l => l.id === Number(sel.value));
+  try {
+    const layer = info ? await fetchCommunityLayer(info.id) : null;
+    if (!layer) { showToast('Diese Community-Tags gibt es nicht mehr.'); return; }
+    view.single.community = { ...c, info, tagLayer: layer.tagLayer };
+    selectSingleTeam(view.team);
+  } catch (err) { showToast(err.message); }
+});
+// Melden (Szenen-Seite: Hinweis im Einzelspiel und Reiter „Spiele“)
+let reportTarget = null;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-report]');
+  if (!b) return;
+  const [id, version] = b.dataset.report.split(':').map(Number);
+  reportTarget = { id, version };
+  $('#reportReasons').innerHTML = REPORT_REASONS.map(([k, t], i) => `<label class="check"><input type="radio" name="reason" value="${k}" ${i === 0 ? 'checked' : ''}> ${esc(t)}</label>`).join('');
+  $('#reportText').value = ''; $('#reportContact').value = '';
+  $('#reportDialog').showModal();
+});
+$('#reportDialog').querySelector('[data-report-cancel]').addEventListener('click', () => $('#reportDialog').close());
+$('#reportForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!reportTarget) return;
+  const btn = $('#reportSend');
+  btn.disabled = true;
+  try {
+    await reportCommunity({ ...reportTarget, reason: ($('#reportForm').querySelector('input[name=reason]:checked') || {}).value,
+      text: $('#reportText').value, contact: $('#reportContact').value });
+    $('#reportDialog').close();
+    showToast('Danke, deine Meldung ist beim Betreiber angekommen.');
+  } catch (err) { showToast(`Melden hat nicht geklappt: ${err.message}`); }
+  btn.disabled = false;
+});
 
 // ===== Teilen-Link eines Teams =====
 function showSharedNote() {
@@ -293,8 +346,8 @@ async function shareSelection() {
   let payload, games = 1;
   if (view.single) {
     // Einzelspiel: wie „Link teilen“ in der Spielansicht; der Stand des Spiels ist geladen
-    const { data, video, pub, league, shared, teamState } = view.single;
-    loadGameState(data, video, { pub, league, team: teamState });
+    const { data, video, pub, league, shared, teamState, community } = view.single;
+    loadGameState(data, video, { pub, league, team: teamState, community: community && community.tagLayer });
     if (shared) applySharePayload(shared);
     payload = buildSharePayload();
   } else {
@@ -348,7 +401,18 @@ async function loadSingle(id, video, shared, team, fromTeam = null) {
     else teamState.name = ((await sharedList()) || []).find(s => s.team_id === fromTeam.team && s.von === fromTeam.von && s.game_id === id)?.team_name || 'deinem Team';
   }
   if (!shared && !teamState) { try { pub = ((await fetchPublished(video)) || {}).sync || null; } catch (e) { /* ohne veröffentlichten Sync */ } }
-  view.single = { g, data, video, shared, pub, league, teamState, fromTeam: teamState ? fromTeam : null };
+  // Community-Tags, wenn es keine eigenen Tags gibt (oder ausdrücklich ?community=<Ebene>, z. B. aus einer Meldung)
+  let community = null;
+  const wantComm = Number(new URLSearchParams(location.search).get('community')) || null;
+  if (!shared && !teamState && (wantComm || !readOwnTags(id, video).tags.length)) {
+    try {
+      const list = await fetchCommunityList(video);
+      const pick = list.find(l => l.id === wantComm) || list[0];
+      const layer = pick ? await fetchCommunityLayer(pick.id) : null;
+      if (layer) community = { list, info: pick, tagLayer: layer.tagLayer };
+    } catch (e) { /* ohne Community-Tags */ }
+  }
+  view.single = { g, data, video, shared, pub, league, teamState, community, fromTeam: teamState ? fromTeam : null };
   const back = `./?spiel=${encodeURIComponent(g.id)}&video=${encodeURIComponent(video)}${shared ? location.hash : ''}`;
   $('#singleGame').hidden = false;
   $('#singleGame').innerHTML = `<strong>${esc(g.home)} <span class="score">${esc(g.result)}</span> ${esc(g.guest)}</strong> · ${esc(date(g.date))}
@@ -358,21 +422,23 @@ async function loadSingle(id, video, shared, team, fromTeam = null) {
   selectSingleTeam([g.home, g.guest].includes(team) ? team : g.home);
 }
 function selectSingleTeam(team) {
-  const { g, data, video, shared, pub, league, teamState } = view.single;
+  const { g, data, video, shared, pub, league, teamState, community } = view.single;
   if (team !== view.team && view.team != null) view.player = null; // anderes Team, andere Spieler
   view.team = team; view.current = null; view.playAll = false;
   $('#teamSelect').value = team;
   const side = sideOf(g, team), opp = side === 'home' ? g.guest : g.home;
   let source = null;
   try {
-    source = loadGameState(data, video, { pub, league, team: teamState });
+    source = loadGameState(data, video, { pub, league, team: teamState, community: community && community.tagLayer });
     if (shared) { applySharePayload(shared); source = 'shared'; }
   } catch (e) { showError(`Der Stand lässt sich nicht laden: ${e.message}`); }
   view.scenes = source ? collectScenes(side).map(c => ({ ...c, gameId: g.id, video, date: g.date, opp, home: side === 'home', result: g.result })) : [];
-  view.games = [{ ...g, side, source, video, scenes: view.scenes.length, tags: source ? state.tags.length : 0 }];
+  view.games = [{ ...g, side, source, video, scenes: view.scenes.length, tags: source ? state.tags.length : 0, fromCommunity: community ? community.info : null }];
   const from = { shared: 'Stand aus dem geteilten Link, mit Tags', own: 'dein Stand aus diesem Browser', published: 'veröffentlichter Sync, ohne Tags',
-    team: `Stand aus „${teamState && teamState.name}“, mit Tags (nur lesen)` }[source];
+    team: `Stand aus „${teamState && teamState.name}“, mit Tags (nur lesen)`,
+    community: community && `Community-Tags (Version ${community.info.version}, ohne Spieler) mit veröffentlichtem Sync` }[source];
   $('#loadNote').textContent = from ? `${view.scenes.length} Szenen · ${from}` : 'Zu diesem Spiel gibt es noch keinen Sync.';
+  showCommunityNote(source === 'community' ? community : null);
   const ll = document.querySelector('[data-league-link]');
   if (ll) ll.href = `szenen.html?liga=${encodeURIComponent(data.league_id)}&team=${encodeURIComponent(team)}`;
   savePrefs(); updateUrl(); render();
@@ -523,7 +589,9 @@ function renderGames() {
   const shown = groups[view.gameFilter][1];
   if (!shown.length) { $('#gameList').innerHTML = '<p class="ov-empty">Keine Spiele in dieser Auswahl.</p>'; return; }
   const syncCell = g => g.source === 'shared' ? 'aus dem Link' : g.source === 'own' ? 'eigener Sync'
-    : g.source === 'team' ? teamCell(g) : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
+    : g.source === 'team' ? teamCell(g)
+    : g.source === 'community' ? `Community-Tags · <button class="tr-link" data-report="${esc(g.fromCommunity.id)}:${esc(g.fromCommunity.version)}">Melden</button>`
+    : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
   $('#gameList').innerHTML = `<div class="ov-tablewrap"><table class="stats ov-table sc-games">
     <thead><tr><th>Datum</th><th>Spiel</th><th>Sync</th><th>Tags</th><th>Szenen</th><th></th></tr></thead>
     <tbody>${shown.map(g => `<tr class="${g.result ? '' : 'upcoming'}">

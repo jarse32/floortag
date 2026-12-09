@@ -17,8 +17,9 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `api/teams.php` – Teams: anlegen, umbenennen, löschen, Einladungslinks, beitreten, Rollen, austreten
 - `api/states.php` – eigener Stand am Account (Sync, Tags, Eckdaten je Spiel und Video) mit Revision für den Abgleich; Freigaben für Teams (`share`/`unshare`, `?geteilt=1`)
 - `api/status.php` – Zustand von Datenbank und Schema (nach jedem Deploy aufrufen)
+- `api/community.php` – Community-Ebene für Tags: lesen ohne Anmeldung (`?video=`, `?spiele=`, `?id=`), veröffentlichen und zurückziehen angemeldet, melden für alle (Mail an `FLOORTAG_REPORT_TO`)
 - `api/playlists.php` – Playlisten am Account (Liste, lesen, `put`/`delete` mit Revision), für ein Team freigeben (`team`), Team-Playlisten anderer (`?team=1`, `?von=…&id=…`, `team_put` für Trainer)
-- `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `access.php` (wer darf welchen Sync bearbeiten), `states.php` (Stände am Account), `playlists.php` (Playlisten am Account), `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
+- `api/lib/` – gesperrt: `db.php` (Verbindung, Migrationen, Transaktionen, Budget), `migrations.php`, `syncs.php`, `auth.php`, `teams.php`, `access.php` (wer darf welchen Sync bearbeiten), `states.php` (Stände am Account), `playlists.php` (Playlisten am Account), `community.php` (Community-Ebene, Whitelist), `community-admin.php` (Meldungen, ausblenden, löschen; nur Kommandozeile), `mail.php` (SMTP), `import-syncs.php` (nur Kommandozeile)
 - `vocab/` – feste Kopie des Open Floorball Vocabulary (CC0), aktualisieren mit `npm run vocab -- v0.3.1`
 - `css/fonts.css`, `fonts/` – selbst gehostete Schriften Barlow und Barlow Condensed (OFL 1.1)
 - `css/tokens.css` – Farb- und Schrift-Tokens für Hell- und Dunkelmodus
@@ -35,6 +36,8 @@ Start im Repo-Wurzelverzeichnis mit `php -S localhost:8000 -t web`, dann `http:/
 - `js/cloudmerge.js` – Abgleich des eigenen Stands zwischen Geräten (Dreiwege pro Eintrag, ohne DOM)
 - `js/cloud.js` – Abgleich mit `api/states.php`: beim Öffnen eines Spiels, nach dem Speichern, in Übersicht und Szenen
 - `js/teamsharepanel.js` – Bereich „Im Team teilen“ in der Spielansicht
+- `js/community.js` – Community-Ebene ohne DOM: Filter ohne Personenbezug (`communityLayer`), gleiche Regeln wie der Server
+- `js/communitystore.js`, `js/communitypanel.js` – Zugriff auf `api/community.php` und Bereich „Für die Community veröffentlichen“
 - `js/playlist.js` – Playlisten ohne DOM: Momentaufnahmen von Szenen, Bearbeiten, Aufräumen, Abgleich (`planPlaylist`)
 - `js/playliststore.js` – Playlisten im localStorage (`floortag-playlist:<ID>`) und Abgleich mit `api/playlists.php`
 - `js/account.js` – Account: Abfrage und Aktionen über `api/auth.php`, Knopf „Account“ in den Kopfzeilen (`[data-account]`, nur angemeldet)

@@ -141,3 +141,21 @@ test('Szenen-Seite: Jugendspieler immer nur mit Rückennummer, auch wenn der eig
     assert.equal(state.hideYouth, true);
   } finally { globalThis.localStorage = before; }
 });
+
+test('Szenen-Seite: Community-Tags mit veröffentlichtem Sync, ohne Spieler und Aufstellungen', async () => {
+  const { fromCommunity } = await import('../web/js/community.js');
+  setup();
+  addTag({ code: 'shot', v: 700, team: 'home', outcome: 'on' });
+  const file = buildSyncFile();
+  const before = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 };
+  try {
+    const community = fromCommunity({ tags: [{ id: 'c1', code: 'shot', v: 700, team: 'home', outcome: 'on', players: { home: 7, guest: null } }], goalDesc: {} });
+    assert.equal(loadGameState(structuredClone(FIXTURE), 'lfIFpRsE55I', { pub: file, community }), 'community');
+    assert.equal(state.tags.length, 1);
+    assert.deepEqual(state.tags[0].players, { home: null, guest: null });
+    assert.deepEqual(state.lineups, {});
+    assert.ok(collectScenes('home').some(c => c.tagId === 'c1'));
+    assert.equal(loadGameState(structuredClone(FIXTURE), 'lfIFpRsE55I', { community }), null); // ohne Sync keine Szenen
+  } finally { globalThis.localStorage = before; }
+});

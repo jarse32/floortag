@@ -12,6 +12,7 @@ require __DIR__ . '/../web/api/lib/auth.php';
 require __DIR__ . '/../web/api/lib/access.php';
 require __DIR__ . '/../web/api/lib/states.php';
 require __DIR__ . '/../web/api/lib/playlists.php';
+require __DIR__ . '/../web/api/lib/community.php';
 require __DIR__ . '/../web/api/lib/mail.php';
 
 $fails = 0;
@@ -361,6 +362,61 @@ try {
     foreach ([$pT, $pM, $pX] as $u) ft_delete_user($db, $u);
     ft_delete_user($db, $pB);
     check('Account löschen nimmt seine Playlisten mit', (int) $db->query('SELECT COUNT(*) FROM playlists')->fetchColumn() === 0);
+
+    // ===== Community-Ebene (lib/community.php) =====
+    $cA = $mk('community-a@example.org'); $cB = $mk('community-b@example.org');
+    $cfail = function (callable $f): ?int { try { $f(); return null; } catch (FtCommunityError $e) { return $e->status; } };
+    $layerIn = json_decode(json_encode([
+        'tags' => [
+            ['id' => 't1', 'code' => 'shot', 'v' => 120.5, 'team' => 'home', 'outcome' => 'on', 'players' => ['home' => 7, 'guest' => null], 'comment' => 'Spieler Heim 7', 'loc' => ['x' => 8.5, 'y' => -2.25]],
+            ['id' => 't2', 'code' => 'goalie', 'v' => 0, 'team' => 'home', 'players' => ['home' => 1, 'guest' => null]],
+            ['id' => 't3', 'code' => 'special', 'v' => 30, 'comment' => 'Verletzung #12'],
+            ['id' => 't4', 'code' => 'empty_net', 'v' => 3500, 'end' => null, 'team' => 'guest', 'x' => 'weg'],
+        ],
+        'complete' => ['1' => ['home' => true, 'guest' => 'ja']],
+        'lineups' => ['9001' => ['home' => [7]]],
+        'goalDesc' => ['9001' => ['origin' => 'fb:origin.transition', 'tag' => [], 'note' => 'Spieler Heim 7', 'raw' => ['pass_count' => 3]]],
+    ]));
+    $clean = ft_community_clean($layerIn);
+    check('Community: Whitelist wie im Browser (ohne Spieler, Kommentare, Aufstellungen, Torhüter)',
+        json_encode($clean, JSON_UNESCAPED_UNICODE) === '{"tags":[{"id":"t1","code":"shot","v":120.5,"team":"home","outcome":"on","loc":{"x":8.5,"y":-2.25}},{"id":"t4","code":"empty_net","v":3500,"team":"guest","end":null}],"complete":{"1":{"home":true}},"goalDesc":{"9001":{"origin":"fb:origin.transition","tag":[],"raw":{"pass_count":3}}}}',
+        json_encode($clean, JSON_UNESCAPED_UNICODE));
+    check('Community: ohne veröffentlichten Sync kein Veröffentlichen', $cfail(fn() => ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, $layerIn)) === 409);
+    sync_create($db, 'Comm_Vid_01', 4711, str_repeat('c', 64));
+    check('Community: Sync eines anderen Spiels zählt nicht', $cfail(fn() => ft_community_publish($db, $cA, 'Comm_Vid_01', 4712, $layerIn)) === 409);
+    check('Community: leere Ebene wird abgelehnt', $cfail(fn() => ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, json_decode('{"tags":[{"code":"goalie","v":1}]}'))) === 400);
+    $p1 = ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, $layerIn, '2026-12-09T10:00:00Z');
+    $p2 = ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, $layerIn, '2026-12-09T11:00:00Z');
+    check('Community: Veröffentlichen ergibt Versionen derselben Ebene', $p1['version'] === 1 && $p2['version'] === 2 && $p1['id'] === $p2['id'] && $p2['tags'] === 2 && $p2['goals'] === 1);
+    $more = json_decode(json_encode(['tags' => [['code' => 'shot', 'v' => 5, 'team' => 'guest']], 'goalDesc' => ['9001' => ['origin' => 'fb:origin.transition'], '9002' => ['origin' => 'fb:origin.transition']]]));
+    $pB = ft_community_publish($db, $cB, 'Comm_Vid_01', 4711, $more, '2026-12-09T09:00:00Z');
+    $list = ft_community_list($db, 'Comm_Vid_01', $cA);
+    check('Community: mehrere Ebenen pro Video, vollständigste zuerst, „mine“ ohne Adresse', count($list) === 2 && $list[0]['id'] === $pB['id'] && !$list[0]['mine'] && $list[1]['mine']
+        && !str_contains(json_encode($list), 'example.org') && !array_key_exists('user_id', $list[0]));
+    $best = ft_community_best($db, [4711, 9999]);
+    check('Community: beste Ebene je Spiel', array_keys($best) === [4711] && $best[4711]['id'] === $pB['id']);
+    $g = ft_community_get($db, $p1['id'], 1);
+    check('Community: Version lesen, Daten gefiltert', $g['shown_version'] === 1 && count($g['versions']) === 2 && $g['data']->tags[0]->id === 't1' && !isset($g['data']->lineups)
+        && ft_community_get($db, $p1['id'], 7) === null);
+    $rep = ft_community_report($db, $p1['id'], 2, 'person', 'Enthält einen Namen', 'melder@example.org');
+    check('Community: Melden prüft Grund, Text und Kontakt', $rep['layer_id'] === $p1['id'] && $cfail(fn() => ft_community_report($db, $p1['id'], 1, 'x', 'Text', null)) === 400
+        && $cfail(fn() => ft_community_report($db, $p1['id'], 1, 'other', ' ', null)) === 400
+        && $cfail(fn() => ft_community_report($db, $p1['id'], 1, 'other', 'Text', 'keine-adresse')) === 400
+        && $cfail(fn() => ft_community_report($db, 999999, 1, 'other', 'Text', null)) === 404);
+    check('Community: Meldungen für den Betreiber', count(ft_community_reports($db)) === 1 && ft_community_close_report($db, $rep['id'])
+        && ft_community_reports($db) === [] && ft_community_reports($db, false)[0]['contact'] === null);
+    ft_community_hide($db, $p1['id'], true);
+    check('Community: ausgeblendet wird nicht mehr ausgeliefert, Besitzer sieht es', ft_community_get($db, $p1['id']) === null && count(ft_community_list($db, 'Comm_Vid_01')) === 1
+        && ft_community_mine($db, $cA, 'Comm_Vid_01')['hidden'] === true && $cfail(fn() => ft_community_publish($db, $cA, 'Comm_Vid_01', 4711, $layerIn)) === 403);
+    ft_community_hide($db, $p1['id'], false);
+    check('Community: zurückziehen löscht Ebene und Versionen', ft_community_withdraw($db, $cA, 'Comm_Vid_01') && !ft_community_withdraw($db, $cA, 'Comm_Vid_01')
+        && ft_community_mine($db, $cA, 'Comm_Vid_01') === null
+        && (int) $db->query('SELECT COUNT(*) FROM community_versions WHERE layer_id = ' . $p1['id'])->fetchColumn() === 0);
+    for ($i = 0; $i < COMMUNITY_MAX_VERSIONS + 3; $i++) ft_community_publish($db, $cB, 'Comm_Vid_01', 4711, $more);
+    check('Community: höchstens ' . COMMUNITY_MAX_VERSIONS . ' Versionen', (int) $db->query('SELECT COUNT(*) FROM community_versions WHERE layer_id = ' . $pB['id'])->fetchColumn() === COMMUNITY_MAX_VERSIONS);
+    ft_delete_user($db, $cA); ft_delete_user($db, $cB);
+    check('Community: Account löschen nimmt seine Ebenen mit', (int) $db->query('SELECT COUNT(*) FROM community_layers')->fetchColumn() === 0
+        && (int) $db->query('SELECT COUNT(*) FROM community_versions')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

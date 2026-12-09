@@ -196,5 +196,49 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX playlists_team ON playlists (team_id)');
         },
+
+        // 9: Community-Ebene für Tags: bewusst veröffentlichte Momentaufnahmen ohne Personenbezug, eine Ebene pro Account
+        // und Video mit Versionen. Wer veröffentlicht hat, wird nie ausgegeben (user_id nur für Bearbeiten und Löschen).
+        // Meldungen (DSA) mit optionaler Kontaktadresse; fallen mit der Ebene weg.
+        9 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE community_layers (
+                id {id},
+                user_id {ref} NOT NULL,
+                video_id VARCHAR(11){bin} NOT NULL,
+                game_id INTEGER NOT NULL,
+                version INTEGER NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                updated VARCHAR(20) NOT NULL,
+                hidden INTEGER NOT NULL DEFAULT 0,
+                tags INTEGER NOT NULL,
+                goals INTEGER NOT NULL,
+                UNIQUE (user_id, video_id),
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX community_layers_video ON community_layers (video_id)');
+            $db->exec('CREATE INDEX community_layers_game ON community_layers (game_id)');
+            $db->exec(ft_ddl($db, 'CREATE TABLE community_versions (
+                layer_id {ref} NOT NULL,
+                version INTEGER NOT NULL,
+                created VARCHAR(20) NOT NULL,
+                tags INTEGER NOT NULL,
+                goals INTEGER NOT NULL,
+                data_json {longtext} NOT NULL,
+                PRIMARY KEY (layer_id, version),
+                FOREIGN KEY (layer_id) REFERENCES community_layers (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec(ft_ddl($db, 'CREATE TABLE community_reports (
+                id {id},
+                layer_id {ref} NOT NULL,
+                version INTEGER NOT NULL,
+                reason VARCHAR(10){bin} NOT NULL,
+                text {longtext} NOT NULL,
+                contact VARCHAR(200) NULL,
+                created VARCHAR(20) NOT NULL,
+                status VARCHAR(10){bin} NOT NULL DEFAULT \'open\',
+                FOREIGN KEY (layer_id) REFERENCES community_layers (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX community_reports_layer ON community_reports (layer_id)');
+        },
     ];
 }

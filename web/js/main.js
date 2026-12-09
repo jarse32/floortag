@@ -21,6 +21,7 @@ import { decideOnLoad, adoptPublished, publishSync, fetchPublished, fetchIndex, 
 import { rememberReturn } from './account.js';
 import { syncGame, schedulePush } from './cloud.js';
 import { mountTeamShare } from './teamsharepanel.js';
+import { mountCommunity } from './communitypanel.js';
 import { onLocalChange } from './storage.js';
 import { toggleLineupPlayer } from './lineups.js';
 import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } from './scenelink.js';
@@ -203,6 +204,7 @@ async function setVideo(id) {
   // sonst würde auf einem neuen Gerät der veröffentlichte Sync den eigenen vom Account verdrängen
   if (!ui.shared) hadLocal = (await pullFromAccount(id, hadLocal)) ?? hadLocal;
   teamShare.refresh();
+  community.refresh();
   if (state.videoId !== id) return;
   checkLeague(hadLocal);
   checkPublished(id, hadLocal);
@@ -224,6 +226,14 @@ const teamShare = mountTeamShare($('#teamShare'), {
   current: () => (state.game && !ui.shared && !state.sharedView ? { gameId: state.game.id, videoId: state.videoId || 'ohne-video' } : null),
   toast: showToast
 });
+// Eigene Tag-Ebene für die Community veröffentlichen (nur angemeldet, Modus Analyse)
+const community = mountCommunity($('#community'), {
+  current: () => (state.game && !ui.shared && !state.sharedView ? {
+    gameId: state.game.id, videoId: state.videoId || 'ohne-video', hasPublishedSync: !!ui.published,
+    layer: { tags: state.tags, complete: state.complete, lineups: state.lineups, goalDesc: state.goalDesc }
+  } : null),
+  toast: showToast
+});
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), ms))]);
 // Jede gespeicherte Änderung geht nach kurzer Pause an den Account (nur angemeldet, nie in der geteilten Ansicht).
 // Kam dabei etwas von einem anderen Gerät dazu, den Stand neu laden.
@@ -236,6 +246,7 @@ function reloadFromAccount(gameId, videoId) {
 }
 onLocalChange((gameId, videoId) => {
   if (state.sharedView || ui.shared) return;
+  community.update();
   schedulePush(gameId, videoId, r => { if (r.changedLocal) reloadFromAccount(gameId, videoId); });
 });
 // Zurück im Tab (z. B. nach Arbeit auf dem anderen Gerät): Stand vom Account holen
@@ -266,6 +277,7 @@ async function checkPublished(id, hadLocal) {
   try { pub = await fetchPublished(id); } catch (e) { return; } // ohne Server einfach wie bisher
   if (state.videoId !== id) return;
   ui.published = pub;
+  community.update();
   const action = decideOnLoad({ hasLocal: hadLocal, source: state.syncSource, pub });
   if (action === 'adopt' || action === 'update') {
     adoptPublished(pub);
@@ -300,6 +312,7 @@ $('#publishPanel').addEventListener('click', async e => {
       const res = await publishSync();
       ui.published = await fetchPublished(state.videoId);
       ui.publishOffer = false; ui.pubVersions = null;
+      community.update();
       showToast(existed && !mayEdit ? contributionText(res)
         : !existed ? `Sync veröffentlicht (Version ${res.version}). Den Bearbeitungsschlüssel hat sich dieser Browser gemerkt.${res.assigned ? ' Der Sync gehört deinem Account, du kannst ihn auch einem Team geben.' : ''}`
         : `Änderungen als Version ${res.version} veröffentlicht.`);

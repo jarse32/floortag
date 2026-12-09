@@ -412,6 +412,36 @@ plpost "Team-Playlist wieder privat"         200 '{"action":"team","id":"TeamPla
 JAR="$TMP/trainer"
 [[ $(plget "?von=$MID&id=TeamPlaylist") == 404 ]] && echo "ok    Privat: Trainer sieht sie nicht mehr" || { echo "FEHLER private Playlist sichtbar"; FAILS=$((FAILS+1)); }
 
+# ===== Community-Ebene (api/community.php) =====
+cpost() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: ${4:-application/json}" --data-binary "$3" "http://127.0.0.1:$PX/api/community.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+cget() { curl -s -b "$JAR" -o "$TMP/body" -w '%{http_code}' "http://127.0.0.1:$PX/api/community.php${1:-}"; }
+CL='{"tags":[{"id":"t1","code":"shot","v":120,"team":"home","outcome":"on","players":{"home":7,"guest":null},"comment":"Spieler Heim 7"},{"id":"t2","code":"goalie","v":1,"team":"home","players":{"home":1,"guest":null}}],"lineups":{"9001":{"home":[7]}},"goalDesc":{"9001":{"origin":"fb:origin.transition"}}}'
+JAR="$TMP/fremd"
+cpost "Community ohne Anmeldung veröffentlichen" 401 "{\"action\":\"publish\",\"video\":\"lfIFpRsE55I\",\"game_id\":58668,\"data\":$CL}"
+JAR="$TMP/trainer"
+cpost "Community: nur JSON"                  415 "{\"action\":\"publish\"}" "text/plain"
+cpost "Community: ohne veröffentlichten Sync" 409 "{\"action\":\"publish\",\"video\":\"aaaaaaaaaaa\",\"game_id\":58668,\"data\":$CL}"
+cpost "Community veröffentlichen"            200 "{\"action\":\"publish\",\"video\":\"lfIFpRsE55I\",\"game_id\":58668,\"data\":$CL}"
+CID=$(json "d['id']")
+JAR="$TMP/fremd"
+[[ $(cget "?video=lfIFpRsE55I") == 200 ]] && expect "Community lesen ohne Anmeldung, ohne Adresse" "len(d['layers']) == 1 and d['layers'][0]['tags'] == 1 and not d['layers'][0]['mine'] and 'example.org' not in json.dumps(d) and 'user_id' not in json.dumps(d)"
+[[ $(cget "?id=$CID") == 200 ]] && expect "Community-Daten ohne Spieler, Kommentare, Aufstellungen" "d['data']['tags'] == [{'id': 't1', 'code': 'shot', 'v': 120, 'team': 'home', 'outcome': 'on'}] and 'lineups' not in d['data'] and d['data']['goalDesc'] == {'9001': {'origin': 'fb:origin.transition'}}"
+[[ $(cget "?spiele=58668,1") == 200 ]] && expect "Community: beste Ebene je Spiel" "list(d['games']) == ['58668'] and d['games']['58668']['id'] == $CID"
+[[ $(cget "?spiele=x") == 400 ]] && echo "ok    Community: ungültige Spiele (400)" || { echo "FEHLER Community ungültige Spiele"; FAILS=$((FAILS+1)); }
+[[ $(cget "?eigene=1&video=lfIFpRsE55I") == 401 ]] && echo "ok    Community: eigene Ebene nur angemeldet" || { echo "FEHLER Community eigene ohne Anmeldung"; FAILS=$((FAILS+1)); }
+BEFORE=$(mails)
+cpost "Community melden ohne Anmeldung"      200 "{\"action\":\"report\",\"id\":$CID,\"version\":1,\"reason\":\"person\",\"text\":\"Enthält einen Namen\"}"
+cpost "Community melden ohne Text"           400 "{\"action\":\"report\",\"id\":$CID,\"version\":1,\"reason\":\"person\",\"text\":\"\"}"
+[[ $(mails) == $((BEFORE + 1)) ]] && echo "ok    Meldung geht per Mail an den Betreiber" || { echo "FEHLER keine Mail zur Meldung"; FAILS=$((FAILS+1)); }
+JAR="$TMP/trainer"
+[[ $(cget "?eigene=1&video=lfIFpRsE55I") == 200 ]] && expect "Community: eigene Ebene" "d['layer']['id'] == $CID and d['layer']['mine'] and not d['layer']['hidden']"
+cpost "Community zurückziehen"               200 '{"action":"withdraw","video":"lfIFpRsE55I"}'
+[[ $(cget "?id=$CID") == 404 ]] && echo "ok    Zurückgezogen: nicht mehr lesbar" || { echo "FEHLER Community nach Zurückziehen lesbar"; FAILS=$((FAILS+1)); }
+
 
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
