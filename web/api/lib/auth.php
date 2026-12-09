@@ -126,6 +126,7 @@ function ft_delete_user(PDO $db, int $userId): void {
         ft_team_handover($db, $userId);
         $db->prepare('DELETE FROM team_members WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM state_shares WHERE user_id = ?')->execute([$userId]);
+        $db->prepare('DELETE FROM playlists WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM user_states WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);

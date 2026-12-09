@@ -44,9 +44,20 @@
   <!-- Teilen-Link eines Teams: Hinweis mit Weg zurück zu den eigenen Ständen -->
   <p id="sharedNote" class="sc-shared" hidden></p>
 
-  <div class="tabs sc-tabs" role="tablist" hidden>
+  <!-- Playlist (?playlist=…): Kopf mit Name und Bedienung statt Liga und Team -->
+  <div id="plHead" class="pl-head" hidden>
+    <label class="pl-name">Playlist <input id="plName" maxlength="80" aria-label="Name der Playlist"></label>
+    <span id="plMeta" class="note"></span>
+    <span class="pl-actions">
+      <button id="plDelete" class="btn small quiet">Playlist löschen</button>
+      <a id="plBack" class="btn small ghost" href="szenen.html">Zurück zu den Szenen</a>
+    </span>
+  </div>
+
+  <div class="tabs sc-tabs" role="tablist">
     <button class="tab" role="tab" data-stab="scenes" aria-selected="true">Szenen <span id="sceneCount"></span></button>
     <button class="tab" role="tab" data-stab="games" aria-selected="false">Spiele <span id="gameCount"></span></button>
+    <button class="tab" role="tab" data-stab="playlists" aria-selected="false">Playlisten <span id="playlistCount"></span></button>
   </div>
 
   <section id="scenesPanel" class="sc-layout" hidden>
@@ -132,6 +143,7 @@
       </div>
       <p class="hint">Die kleinen Zeichen an den Knöpfen sind Tastenkürzel. <button class="linkbtn" data-kb-open>Alle Tastenkürzel zeigen</button> (Taste <kbd>?</kbd>). Ein Klick auf eine Szene spielt sie ab Vorlauf ab; bei „Alle abspielen“ geht es nach dem Nachlauf von selbst weiter. „Dauerschleife“ beginnt nach der letzten Szene wieder von vorn, „Zufällig“ mischt die Reihenfolge (bei jeder Runde neu). Unter „Torbeschreibung“ grenzt du Tore und Gegentore weiter ein, z. B. auf „Konter“ oder „Querpass durch den Slot“; innerhalb einer Frage gilt „oder“, zwischen Fragen „und“. „Auswahl teilen“ kopiert einen Link zu genau diesen Szenen, mit deinen Tags und Torbeschreibungen; wer ihn öffnet, kann sie ansehen und präsentieren.</p>
       <p class="hint">„Präsentieren“ (Taste F) zeigt die Szenen im Vollbild, mit Spiel und Szene unten links (blendet nach 6 Sekunden aus, „Einblendung bleibt“ hält sie stehen), kündigt jede Szene groß an, während YouTube lädt, und hält nach jeder Szene an. Präsenter-Fernbedienungen funktionieren: → bzw. Bild ab nächste Szene, ← bzw. Bild auf vorherige, R noch einmal, B Bild schwarz, E Einblendung noch einmal zeigen bzw. an/aus, Esc beendet. „Zeichnen“ (Taste D, auf iPad und iPhone der Stift unten rechts, mit dem Apple Pencil einfach aufs Video zeichnen) hält an: Linien, gerade und gebogene Pfeile, Kreise und Kreuze, durchgezogen, gestrichelt oder im Zickzack, Farben mit 1–6, Z nimmt einen Schritt zurück, C löscht alles, Weiterspielen wischt die Zeichnung weg. Für die Qualität o. Ä. gibt „YouTube-Bedienung“ (Taste Y) die Steuerung von YouTube frei, „Fertig“ holt die Tasten zurück. Auf iPad und iPhone holt ein Tippen aufs Video die Leiste, ein zweites Tippen hält an, Wischen nach links bzw. rechts wechselt die Szene.</p>
+      <p class="hint">Für die Videobesprechung kreuzt du Szenen an (ohne Häkchen gelten alle der Liste) und hängst sie mit „An Playlist anhängen“ an eine Playlist, auch aus mehreren Spielen und aus Sicht verschiedener Teams. Unter „Playlisten“ öffnest du sie: Reihenfolge mit den Pfeilen ändern, Beginn und Ende der gewählten Szene um je eine Sekunde verschieben, Notizen ergänzen. Präsentieren kündigt jede Szene mit ihrer Notiz groß an. Angemeldet sind deine Playlisten auf allen deinen Geräten.</p>
       <p class="hint">„Auf zweitem Bildschirm“ öffnet ein eigenes Fenster nur mit dem Video. Zieh es auf Beamer oder Fernseher (z. B. Apple TV als separater Bildschirm) und klick dort einmal auf „Präsentation starten“. Hier siehst du dann die aktuelle Szene mit Restzeit, die nächste Szene und die Liste; die Tasten wirken in beiden Fenstern.</p>
     </div>
     <div class="sc-side">
@@ -140,10 +152,18 @@
       <!-- Kopf der Liste: Anzahl und Teilen der Auswahl -->
       <div id="listHead" class="sc-listhead" hidden>
         <span id="listCount"></span>
-        <button id="shareSelBtn" class="btn small" title="Link zu den Szenen dieser Auswahl kopieren, mit Tags und Torbeschreibungen">Auswahl teilen</button>
+        <button id="pickAllBtn" class="btn small quiet" title="Alle Szenen der Liste ankreuzen bzw. die Häkchen entfernen">Alle ankreuzen</button>
+        <button id="addToPlBtn" class="btn small" title="Angekreuzte Szenen (ohne Häkchen: alle der Liste) an eine Playlist anhängen">An Playlist anhängen</button>
+        <button id="shareSelBtn" class="btn small ghost" title="Link zu den Szenen dieser Auswahl kopieren, mit Tags und Torbeschreibungen">Auswahl teilen</button>
       </div>
       <ol id="sceneList" class="sc-list"></ol>
     </div>
+  </section>
+
+  <!-- Reiter „Playlisten“: eigene Zusammenstellungen (playliststore.js) -->
+  <section id="playlistsPanel" hidden>
+    <p class="note">Eine Playlist stellt Szenen aus beliebigen Spielen in deiner Reihenfolge zusammen, z. B. für die Videobesprechung. Kreuz dazu unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“. In der Playlist kannst du die Reihenfolge ändern, Szenen kürzen oder verlängern und Notizen ergänzen, die beim Präsentieren groß angekündigt werden. <span id="plStoreNote"></span></p>
+    <div id="playlistList"></div>
   </section>
 
   <section id="gamesPanel" hidden>
@@ -153,6 +173,21 @@
 </main>
 
 <div id="toast" class="toast" role="status" hidden></div>
+
+<!-- An Playlist anhängen: vorhandene wählen oder neue anlegen -->
+<dialog id="plDialog" class="help pl-dialog" aria-labelledby="plDialogTitle">
+  <form method="dialog" id="plForm">
+    <h2 id="plDialogTitle">An Playlist anhängen</h2>
+    <p id="plWhat" class="note"></p>
+    <div id="plChoices" class="pl-choices" role="radiogroup" aria-label="Playlist wählen"></div>
+    <label class="pl-new"><input type="radio" name="pl" value="" id="plNewRadio"> Neue Playlist:
+      <input id="plNewName" maxlength="80" aria-label="Name der neuen Playlist"></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-pl-cancel>Abbrechen</button>
+      <button type="submit" class="btn" id="plAddBtn">Anhängen</button>
+    </div>
+  </form>
+</dialog>
 
 <footer class="source">
   Daten: Saisonmanager / Floorball Deutschland ·

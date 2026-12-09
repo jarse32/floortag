@@ -1,0 +1,73 @@
+<?php
+/**
+ * FloorTag – Playlisten am Account (Logik in lib/playlists.php, Abgleich im Browser in js/playliststore.js)
+ *
+ * Nur angemeldet. Nur JSON.
+ * GET  api/playlists.php            → { playlists: [{ id, rev, updated }] }
+ * GET  api/playlists.php?id=ID      → { id, rev, updated, data }   (404: keine)
+ * POST { action: put, id, base_rev, data }   → { rev, updated }
+ * POST { action: delete, id, base_rev }      → { deleted: true }
+ * Passt base_rev nicht: 409 { error, current } mit der aktuellen Playlist (oder null), der Browser führt zusammen.
+ */
+
+require_once __DIR__ . '/lib/auth.php';
+require_once __DIR__ . '/lib/playlists.php';
+
+const PLAYLISTS_MAX_BODY = 500000;
+const PLAYLISTS_WRITES_PER_MIN = 120; // pro Account
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+
+function respond(int $status, array $data): never {
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+try {
+    $db = ft_db();
+} catch (Throwable $e) {
+    error_log('FloorTag playlists: Datenbank nicht erreichbar: ' . get_class($e) . ' ' . $e->getMessage());
+    respond(503, ['error' => 'Die Playlisten am Account sind gerade nicht erreichbar.']);
+}
+
+try {
+    $method = $_SERVER['REQUEST_METHOD'];
+    if ($method !== 'GET' && $method !== 'POST') respond(405, ['error' => 'Nur GET und POST sind erlaubt.']);
+    $user = ft_session_user($db, (string) ($_COOKIE['ft_session'] ?? ''));
+    if (!$user) respond(401, ['error' => 'Bitte melde dich an.']);
+    $uid = (int) $user['id'];
+
+    if ($method === 'GET') {
+        if (!isset($_GET['id'])) respond(200, ['playlists' => ft_playlists_list($db, $uid)]);
+        if (!ft_playlist_id_ok($_GET['id'])) respond(400, ['error' => 'Ungültige Playlist.']);
+        $row = ft_playlist_get($db, $uid, $_GET['id']);
+        if (!$row) respond(404, ['error' => 'Diese Playlist gibt es an deinem Account nicht.']);
+        respond(200, $row);
+    }
+
+    // Nur JSON: fremde Seiten können per Formular kein application/json schicken
+    if (!str_starts_with(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) respond(415, ['error' => 'Nur JSON wird angenommen.']);
+    $raw = file_get_contents('php://input', false, null, 0, PLAYLISTS_MAX_BODY + 1);
+    if (strlen((string) $raw) > PLAYLISTS_MAX_BODY) respond(413, ['error' => 'Die Playlist ist zu groß.']);
+    $in = json_decode((string) $raw); // als Objekte, damit {} nicht zu [] wird
+    if (!is_object($in)) respond(400, ['error' => 'Ungültige Anfrage.']);
+    $id = $in->id ?? null; $base = $in->base_rev ?? null;
+    if (!ft_playlist_id_ok($id) || !is_int($base) || $base < 0) respond(400, ['error' => 'Ungültige Playlist oder Revision.']);
+    if (!ft_take_budget($db, "playlists:$uid", PLAYLISTS_WRITES_PER_MIN)) respond(429, ['error' => 'Gerade wird sehr viel gespeichert. Der Abgleich versucht es gleich noch einmal.']);
+
+    $res = match ($in->action ?? null) {
+        'put' => ft_playlist_put($db, $uid, $id, $base, $in->data ?? null),
+        'delete' => ft_playlist_delete($db, $uid, $id, $base),
+        default => respond(400, ['error' => 'Unbekannte Aktion.']),
+    };
+    if (array_key_exists('conflict', $res)) respond(409, ['error' => 'Die Playlist am Account hat sich inzwischen geändert.', 'current' => $res['conflict']]);
+    respond(200, $res);
+} catch (FtPlaylistError $e) {
+    respond($e->status, ['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('FloorTag playlists: ' . get_class($e) . ' ' . $e->getMessage());
+    respond(500, ['error' => 'Beim Abgleich ist etwas schiefgegangen.']);
+}

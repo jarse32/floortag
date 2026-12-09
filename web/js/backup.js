@@ -9,13 +9,14 @@
 //   floortag-meta:<Spiel>:<Video>   Eckdaten und Fortschritt (für die Übersicht)
 //   floortag-video:<Spiel>          von Hand gewähltes Video
 //   floortag-publish:<Video>        Bearbeitungsschlüssel veröffentlichter Syncs
+//   floortag-playlist:<ID>          Playlisten (fehlende kommen dazu, vorhandene bleiben)
 // Vorlieben (Modus, Zustimmung zu YouTube, Präsentieren …) bleiben im jeweiligen Browser.
 
 import { mergeTagLayer } from './merge.js';
 
 export const BACKUP_FORMAT = 'floortag-backup';
 const GAME_KEY = /^floortag(-tags|-meta)?:(\d+):(.+)$/;
-const OTHER_KEY = /^floortag-(video:\d+|publish:[\w-]+)$/;
+const OTHER_KEY = /^floortag-(video:\d+|publish:[\w-]+|playlist:[\w-]{12})$/;
 
 export const isBackupKey = k => GAME_KEY.test(k) || OTHER_KEY.test(k);
 

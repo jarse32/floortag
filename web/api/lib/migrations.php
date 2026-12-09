@@ -177,5 +177,24 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX state_shares_team ON state_shares (team_id)');
         },
+
+        // 8: Playlisten (Etappe 6): Zusammenstellungen von Szenen als Momentaufnahmen, JSON wie im Browser.
+        // ID kommt aus dem Browser (12 Zeichen), damit Playlisten auch ohne Verbindung entstehen können.
+        // team_id und visibility für später (Team- und Community-Playlisten); bisher nur private.
+        8 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE playlists (
+                user_id {ref} NOT NULL,
+                id CHAR(12){bin} NOT NULL,
+                team_id {ref} NULL,
+                visibility VARCHAR(10){bin} NOT NULL DEFAULT \'private\',
+                rev INTEGER NOT NULL,
+                updated VARCHAR(20) NOT NULL,
+                data_json {longtext} NOT NULL,
+                PRIMARY KEY (user_id, id),
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+                FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE SET NULL
+            ){table}'));
+            $db->exec('CREATE INDEX playlists_team ON playlists (team_id)');
+        },
     ];
 }

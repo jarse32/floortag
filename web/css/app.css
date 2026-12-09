@@ -464,6 +464,35 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .sc-code { font-weight: 600; }
 .sc-detail { font-size: .85rem; color: var(--muted); }
 .sc-games td:nth-child(4), .sc-games td:nth-child(5) { text-align: center; }
+/* Ankreuzen für „An Playlist anhängen“ */
+.sc-pick { flex: none; display: grid; place-items: center; width: 2.2rem; border-right: 1px solid var(--line); cursor: pointer; }
+.sc-pick input { width: 1.05rem; height: 1.05rem; accent-color: var(--pine); cursor: pointer; }
+.sc-listhead { flex-wrap: wrap; }
+.sc-listhead #listCount { margin-right: auto; }
+
+/* ===== Playlisten (Etappe 6) ===== */
+.pl-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .8rem; }
+.pl-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; flex: 1 1 18rem; }
+.pl-name input { flex: 1; min-width: 0; font: 700 1.35rem var(--display); padding: .2rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.pl-actions { display: flex; gap: .4rem; }
+.pl-row { align-items: stretch; }
+.pl-num { flex: none; width: 2rem; display: grid; place-items: center; font: 700 1rem var(--display); color: var(--muted); border-right: 1px solid var(--line); }
+.pl-main { flex: 1; min-width: 0; display: grid; }
+.pl-side { flex: none; display: flex; flex-direction: column; }
+.pl-side .tr-link { flex: 1; border-bottom: 1px solid var(--line); min-height: 2rem; }
+.pl-side .tr-link:last-child { border-bottom: 0; }
+.pl-side .tr-link:disabled { opacity: .3; cursor: default; }
+.pl-note { display: inline-block; margin-top: .25rem; font-size: .88rem; padding: .1rem .45rem; border-left: 3px solid var(--pine); background: var(--bg); }
+.pl-tools, .pl-noteedit { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: 0 .7rem .55rem; font-size: .82rem; color: var(--muted); }
+.pl-tools span { margin-left: .3rem; }
+.pl-tools span:first-child { margin-left: 0; }
+.pl-noteedit input { flex: 1; min-width: 10rem; padding: .3rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: .9rem; }
+.pl-dialog { width: min(30rem, calc(100vw - 2rem)); }
+.pl-dialog h2 { font: 700 1.35rem var(--display); margin: 0 0 .4rem; }
+.pl-choices { display: grid; gap: .35rem; margin: .6rem 0; max-height: 14rem; overflow-y: auto; }
+.pl-choices label, .pl-new { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.pl-new input:not([type]) { flex: 1; min-width: 10rem; padding: .3rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 @media (min-width: 961px) {
   .sc-player { position: sticky; top: 0; }
   .sc-side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; overscroll-behavior: contain; padding-right: .3rem; scrollbar-gutter: stable; }
@@ -516,6 +545,9 @@ main.scenes-page { display: block; max-width: 1500px; margin: 0 auto; padding: 1
 .pr-card.guest .pr-card-code { border-bottom-color: var(--ovl-guest); }
 .pr-card-detail { font: 600 1.25em/1.3 var(--body); }
 .pr-card-title { font: 400 .95em/1.3 var(--body); color: var(--ovl-muted); }
+/* Notiz aus der Playlist: Hinweis des Trainers zur Szene */
+.pr-card-note { font: 600 1.15em/1.35 var(--body); max-width: 40em; padding: .3em .8em; border-left: .2em solid var(--ovl-home); background: rgba(255, 255, 255, .08); }
+.pr-card-note:empty { display: none; }
 @keyframes pr-card-in { from { opacity: 0; transform: scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .pr-card:not([hidden]) { animation: none; } }
 .pr-black:not([hidden]) { display: block; position: absolute; inset: 0; z-index: 2; background: #000; pointer-events: none; }

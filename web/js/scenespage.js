@@ -3,7 +3,7 @@
 // Es wird nichts gespeichert außer der zuletzt gewählten Liga und dem Team.
 import { syncAll, fetchSharedList, fetchSharedState } from './cloud.js';
 import { state } from './state.js';
-import { fmt, esc } from './format.js';
+import { fmt, esc, ago } from './format.js';
 import { SCENE_GROUPS, PERSON_ROLES, catLabel, collectScenes, countByCat, loadGameState, sideOf, teamsOf, hasSyncData, playersOf, matchesPlayer, matchesVocab, countVocab, VOCAB_FILTER_FACETS } from './scenes.js';
 import { loadVocabulary } from './vocab.js';
 import { installTooltips } from './tooltip.js';
@@ -23,6 +23,9 @@ import { isTeamPayload, selectionOf, teamEntry, teamPayload, LONG_LINK } from '.
 import { fetchLeagueInfo } from './leagueinfo.js';
 import { ownVideos } from './storage.js';
 import { installShortcuts, SCENES_SHORTCUTS } from './shortcuts.js';
+import { createPlaylist, addScenes, sceneOf, moveItem, removeItem, setNote, shiftItem, rename, totalSec, gameCount, ID_RE } from './playlist.js';
+import { listPlaylists, getPlaylist, savePlaylist, deletePlaylist, syncPlaylists, onPlaylistsChanged } from './playliststore.js';
+import { cloudUser } from './cloud.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
 const $ = s => document.querySelector(s);
@@ -41,7 +44,10 @@ const view = {
   single: null, // Einzelspiel: { g, data, video, shared, pub, league } statt Liga
   sharedTeam: null, // Teilen-Link eines Teams (#ft=…): nur die Spiele und Stände aus dem Link
   loaded: [], // geladene Spiele der Ligaansicht { g, data, video, pub, pubVersion, entry } (für „Auswahl teilen“)
-  overlayUntil: 0 // bis wann die Einblendung unten links steht (danach blendet sie aus, außer „Einblendung bleibt“)
+  overlayUntil: 0, // bis wann die Einblendung unten links steht (danach blendet sie aus, außer „Einblendung bleibt“)
+  picked: new Set(), // angekreuzte Szenen (sceneKey) für „An Playlist anhängen“
+  playlist: null, // geöffnete Playlist (?playlist=…): die Liste kommt dann aus ihren Momentaufnahmen
+  editNote: null // Eintrag der Playlist, dessen Notiz gerade bearbeitet wird
 };
 // Vorlieben fürs Präsentieren (nur diese werden gespeichert)
 const PRESENT_PREFS = 'floortag:present';
@@ -63,8 +69,9 @@ async function getJson(url) {
 }
 function showError(msg) { const e = $('#pageError'); e.textContent = msg; e.hidden = !msg; }
 let toastTimer = null;
-function showToast(text) {
+function showToast(text, link = null) {
   const t = $('#toast'); t.textContent = text; t.hidden = false;
+  if (link) { const a = document.createElement('a'); a.href = link.href; a.textContent = link.text; t.append(' ', a); }
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
 $('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
@@ -82,6 +89,7 @@ function readPrefs() {
 function updateUrl() {
   const url = new URL(location.href);
   url.search = '';
+  if (view.playlist) { url.searchParams.set('playlist', view.playlist.id); history.replaceState(null, '', url); return; }
   if (view.single) {
     url.searchParams.set('spiel', view.single.g.id);
     url.searchParams.set('video', view.single.video);
@@ -366,7 +374,7 @@ function selectSingleTeam(team) {
 
 // ===== Darstellung =====
 const date = d => (d ? new Date(`${d}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
-const sceneKey = s => `${s.gameId}:${s.video}:${s.start}:${s.code}`;
+const sceneKey = s => s.pk || `${s.gameId}:${s.video}:${s.start}:${s.code}`;
 // Szenen des gewählten Spielers (ohne Auswahl alle); Kategorien grenzen weiter ein, ohne Kategorie gilt beim Spieler alles
 const byPlayer = () => view.scenes.filter(s => matchesPlayer(s, view.player, view.roles));
 // Grundmenge vor der Torbeschreibung: Kategorien, ohne Kategorie beim Spieler alles, nur mit Torbeschreibung alle Tore und Gegentore
@@ -377,8 +385,8 @@ function byCategory() {
   return view.vfilter.size ? list.filter(s => s.kind === 'goal') : [];
 }
 function filtered() {
-  let list = byCategory();
-  if (view.vfilter.size) list = list.filter(s => matchesVocab(s, view.vfilter));
+  let list = view.playlist ? view.playlist.items.map(sceneOf) : byCategory();
+  if (view.vfilter.size && !view.playlist) list = list.filter(s => matchesVocab(s, view.vfilter));
   if (!view.shuffle) return list;
   const r = s => { const k = sceneKey(s); if (!view.rank.has(k)) view.rank.set(k, Math.random()); return view.rank.get(k); };
   return list.slice().sort((a, b) => r(a) - r(b));
@@ -394,10 +402,24 @@ function render() {
   $('#sceneCount').textContent = view.scenes.length ? `(${list.length})` : '';
   $('#listHead').hidden = !list.length;
   $('#listCount').textContent = `${list.length} ${list.length === 1 ? 'Szene' : 'Szenen'}`;
+  for (const k of [...view.picked]) if (!list.some(s => sceneKey(s) === k)) view.picked.delete(k); // nur Gezeigtes bleibt angekreuzt
+  $('#pickAllBtn').hidden = $('#addToPlBtn').hidden = $('#shareSelBtn').hidden = !!view.playlist;
+  $('#pickAllBtn').textContent = view.picked.size ? 'Häkchen entfernen' : 'Alle ankreuzen';
+  $('#addToPlBtn').textContent = view.picked.size ? `${view.picked.size} an Playlist anhängen` : 'Alle an Playlist anhängen';
   $('#gameCount').textContent = view.games.length ? `(${view.games.length})` : '';
   document.querySelectorAll('[data-stab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.stab === view.tab)));
-  $('#scenesPanel').hidden = view.tab !== 'scenes' || !view.team;
-  $('#gamesPanel').hidden = view.tab !== 'games' || !view.team;
+  const pl = !!view.playlist;
+  document.querySelector('.sc-tabs').hidden = pl;
+  document.querySelector('[data-stab="games"]').hidden = !!view.single;
+  $('#scenesPanel').hidden = pl ? false : view.tab !== 'scenes' || !view.team;
+  $('#gamesPanel').hidden = pl || view.tab !== 'games' || !view.team;
+  $('#playlistsPanel').hidden = pl || view.tab !== 'playlists';
+  $('#teamForm').hidden = pl;
+  $('#plHead').hidden = !pl;
+  $('#playerFilter').hidden = $('#filters').hidden = pl;
+  $('#playlistCount').textContent = `(${listPlaylists().length})`;
+  renderPlaylistHead();
+  renderPlaylists();
   renderPlayerFilter();
   renderFilters();
   renderScenes(list);
@@ -454,6 +476,7 @@ function sceneText(s) {
 const LINK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>';
 function renderScenes(list) {
   const el = $('#sceneList');
+  if (view.playlist) { renderPlaylistItems(el, list); return; }
   if (!view.team) { el.innerHTML = ''; return; }
   if (!view.scenes.length) {
     el.innerHTML = `<li class="ov-empty">${view.games.some(g => g.source) ? 'Szenen werden geladen …' : 'Für dieses Team gibt es noch kein Spiel mit Sync. Unter „Spiele“ siehst du, welche Spiele noch fehlen.'}</li>`;
@@ -471,7 +494,9 @@ function renderScenes(list) {
     }
     const { where, detail } = sceneText(s);
     const cur = view.current === sceneKey(s);
+    const k = sceneKey(s);
     html += `<li class="sc-row ${s.side || ''} ${cur ? 'sel' : ''}" data-i="${i}">
+      <label class="sc-pick" title="Für „An Playlist anhängen“ ankreuzen"><input type="checkbox" data-pick="${esc(k)}" ${view.picked.has(k) ? 'checked' : ''} aria-label="Szene ankreuzen"></label>
       <button class="sc-play" data-play="${i}">
         <span class="sc-where">${esc(where)}<small>${Math.round(s.end - s.start)} s</small></span>
         <span><span class="sc-code">${esc(s.code)}</span>${detail ? `<br><span class="sc-detail">${esc(detail)}</span>` : ''}</span>
@@ -597,7 +622,7 @@ const renderStage = mountStage(stage);
 function presentModel(list, i) {
   if (!view.present) return EMPTY_MODEL;
   const s = list[i];
-  const t = s ? overlayText(s, view.team, { players: pres.players }) : null;
+  const t = s ? overlayText(s, s.team || view.team, { players: pres.players }) : null;
   const carding = pres.overlay && !!s && !!view.switching && !view.black;
   const stoppedHere = s && view.stopped === view.current && !view.black;
   let pause = null;
@@ -610,7 +635,7 @@ function presentModel(list, i) {
   return {
     overlay: pres.overlay && s && !view.black && !carding ? { title: t.title, line: t.line, side: s.side || '', faded: !pres.overlayKeep && Date.now() >= view.overlayUntil } : null,
     // Ankündigung beim Szenenwechsel: groß die Szenenart, darunter Situation und Spiel
-    card: carding ? { count: `Szene ${i + 1} von ${list.length}`, code: t.code, detail: t.detail, title: t.title, side: s.side || '' } : null,
+    card: carding ? { count: `Szene ${i + 1} von ${list.length}`, code: t.code, detail: t.detail, title: t.title, note: s.note || '', side: s.side || '' } : null,
     pause, black: view.black, switching: !!view.switching, ytControls: view.ytControls,
     drawing: view.switching ? null : drawingShapes()
   };
@@ -641,7 +666,7 @@ function renderPresent(list = filtered(), i = list.findIndex(s => sceneKey(s) ==
 // Referentenansicht im Hauptfenster, solange das Video im Beamer-Fenster läuft
 function renderRemote(list, i) {
   const s = list[i], next = s ? (list[i + 1] || (view.loop ? list[0] : null)) : list[0];
-  const t = s ? overlayText(s, view.team, { players: true }) : null;
+  const t = s ? overlayText(s, s.team || view.team, { players: true }) : null;
   $('#prrStatus').textContent = !remote.connected() ? 'Beamer-Fenster wird geöffnet …'
     : !remote.started() ? 'Im Beamer-Fenster einmal auf „Präsentation starten“ klicken. Danach bedienst du alles hier.'
       : view.black ? 'Bild schwarz (B schaltet zurück)'
@@ -650,7 +675,7 @@ function renderRemote(list, i) {
             : out.isPlaying() ? 'Läuft' : 'Angehalten';
   $('#prrCount').textContent = s ? `Szene ${i + 1} von ${list.length}` : `${list.length} Szenen`;
   $('#prrCode').textContent = t ? t.code : 'Noch keine Szene gewählt';
-  $('#prrDetail').textContent = t ? t.detail : '';
+  $('#prrDetail').textContent = t ? [t.detail, s.note && `Notiz: ${s.note}`].filter(Boolean).join(' · ') : '';
   $('#prrTitle').textContent = t ? t.title : '';
   $('#prrNext').textContent = next ? `Danach: ${next.code}${!s || next.gameId !== s.gameId ? ` · ${next.home ? 'gegen' : 'bei'} ${next.opp}` : ''}` : 'Danach: keine weitere Szene';
   renderRemoteTime();
@@ -675,10 +700,13 @@ function showOverlayFor() {
   clearTimeout(overlayTimer);
   overlayTimer = setTimeout(() => { if (view.present) renderPresent(); }, OVERLAY_MS + 50);
 }
+// Mit Notiz (Playlist) steht die Tafel länger, je nach Länge der Notiz bis zu 4 s mehr
+const cardMin = s => CARD_MIN + (pres.overlay && s.note ? Math.min(4000, s.note.length * 50) : 0);
 function startSwitch(s) {
-  view.switching = { start: s.start, since: Date.now(), ready: false, held: false };
+  const min = cardMin(s);
+  view.switching = { start: s.start, since: Date.now(), ready: false, held: false, min };
   clearTimeout(switchTimer);
-  switchTimer = setTimeout(() => endSwitch(true), SWITCH_MAX); // spätestens dann wieder Bild, falls YouTube hängt
+  switchTimer = setTimeout(() => endSwitch(true), Math.max(SWITCH_MAX, min + 500)); // spätestens dann wieder Bild, falls YouTube hängt
   if (view.present) renderPresent();
 }
 // resume: ein für die Tafel angehaltenes Video weiterspielen (nicht beim Beenden der Präsentation)
@@ -698,7 +726,7 @@ function checkSwitch() {
     sw.ready = t >= sw.start - 0.5 && t <= sw.start + 3;
   }
   if (!sw.ready) return;
-  if (pres.overlay && Date.now() - sw.since < CARD_MIN) {
+  if (pres.overlay && Date.now() - sw.since < sw.min) {
     if (out.isPlaying()) { out.pause(); sw.held = true; }
     return;
   }
@@ -1016,6 +1044,217 @@ const endStroke = keep => e => {
 drawLayer.addEventListener('pointerup', endStroke(true));
 drawLayer.addEventListener('pointercancel', endStroke(false));
 
+// ===== Playlisten (Etappe 6) =====
+// Anhängen aus der Szenenliste, Liste aller Playlisten (Reiter), Playlist-Ansicht (?playlist=…).
+// In der Playlist-Ansicht kommt die Liste aus den Momentaufnahmen (filtered); Abspielen und Präsentieren bleiben gleich.
+const secText = sec => { const m = Math.floor(sec / 60), r = Math.round(sec % 60); return m ? `${m}:${String(r).padStart(2, '0')} Min.` : `${r} s`; };
+const plMeta = pl => {
+  const n = pl.items.length, g = gameCount(pl);
+  return `${n} ${n === 1 ? 'Szene' : 'Szenen'} · ${secText(totalSec(pl))}${n ? ` · ${g} ${g === 1 ? 'Spiel' : 'Spiele'}` : ''}`;
+};
+const plUrl = id => `szenen.html?playlist=${encodeURIComponent(id)}`;
+
+// Playlist ändern: speichern, neu zeichnen; die gerade laufende Szene bleibt ausgewählt
+function changePlaylist(next) {
+  if (next === view.playlist) return;
+  view.playlist = next;
+  try { savePlaylist(next); } catch (e) { showToast(e.message); }
+  render();
+}
+
+function renderPlaylistHead() {
+  const pl = view.playlist;
+  if (!pl) return;
+  if (document.activeElement !== $('#plName')) $('#plName').value = pl.name;
+  $('#plMeta').textContent = plMeta(pl);
+  document.title = `FloorTag · ${pl.name}`;
+}
+
+const ARROW_UP = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+const ARROW_DOWN = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+function renderPlaylistItems(el, list) {
+  const pl = view.playlist;
+  if (!pl.items.length) {
+    el.innerHTML = '<li class="ov-empty">Diese Playlist ist leer. Kreuz unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“.</li>';
+    return;
+  }
+  const order = new Map(pl.items.map((x, i) => [x.id, i]));
+  el.innerHTML = list.map((s, i) => {
+    const { where, detail } = sceneText(s);
+    const cur = view.current === sceneKey(s), pos = order.get(s.pk), editing = view.editNote === s.pk;
+    const game = `${esc(date(s.date))} · ${esc(s.team)} ${s.home ? 'gegen' : 'bei'} ${esc(s.opp)} <span class="score">${esc(s.result || '')}</span>`;
+    return `<li class="sc-row pl-row ${s.side || ''} ${cur ? 'sel' : ''}" data-i="${i}">
+      <span class="pl-num">${pos + 1}</span>
+      <div class="pl-main">
+        <button class="sc-play" data-play="${i}">
+          <span class="sc-where">${esc(where)}<small>${Math.round(s.end - s.start)} s</small></span>
+          <span><span class="sc-code">${esc(s.code)}</span><br><span class="sc-detail">${game}${detail ? ` · ${esc(detail)}` : ''}</span>
+          ${s.note && !editing ? `<br><span class="pl-note">${esc(s.note)}</span>` : ''}</span>
+        </button>
+        ${editing ? `<div class="pl-noteedit"><input data-note-input="${esc(s.pk)}" maxlength="200" value="${esc(s.note)}" placeholder="z. B. „Achtet auf die Staffelung links“" aria-label="Notiz zur Szene">
+          <button class="btn small" data-note-done="${esc(s.pk)}">Fertig</button></div>` : ''}
+        ${cur || editing ? `<div class="pl-tools" role="group" aria-label="Szene anpassen">
+          <span>Beginn</span><button class="btn small ghost" data-shift="start:-1:${esc(s.pk)}">−1 s</button><button class="btn small ghost" data-shift="start:1:${esc(s.pk)}">+1 s</button>
+          <span>Ende</span><button class="btn small ghost" data-shift="end:-1:${esc(s.pk)}">−1 s</button><button class="btn small ghost" data-shift="end:1:${esc(s.pk)}">+1 s</button>
+          ${editing ? '' : `<button class="btn small ghost" data-note="${esc(s.pk)}">${s.note ? 'Notiz ändern' : 'Notiz'}</button>`}
+        </div>` : ''}
+      </div>
+      <div class="pl-side">
+        <button class="tr-link" data-move="-1:${esc(s.pk)}" title="Nach oben" aria-label="Nach oben" ${pos === 0 || view.shuffle ? 'disabled' : ''}>${ARROW_UP}</button>
+        <button class="tr-link" data-move="1:${esc(s.pk)}" title="Nach unten" aria-label="Nach unten" ${pos === pl.items.length - 1 || view.shuffle ? 'disabled' : ''}>${ARROW_DOWN}</button>
+        <button class="tr-link" data-remove="${esc(s.pk)}" title="Aus der Playlist entfernen" aria-label="Aus der Playlist entfernen">✕</button>
+      </div></li>`;
+  }).join('');
+  if (view.editNote) { const inp = el.querySelector('[data-note-input]'); if (inp && document.activeElement !== inp) inp.focus(); }
+}
+
+let plStore = 'In diesem Browser gespeichert.';
+function renderPlaylists() {
+  if (view.playlist || view.tab !== 'playlists') return;
+  $('#plStoreNote').textContent = plStore;
+  const all = listPlaylists();
+  $('#playlistList').innerHTML = all.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
+    <thead><tr><th>Playlist</th><th>Szenen</th><th>Geändert</th><th></th></tr></thead>
+    <tbody>${all.map(pl => `<tr>
+      <td><a href="${esc(plUrl(pl.id))}"><strong>${esc(pl.name)}</strong></a></td>
+      <td>${esc(plMeta(pl))}</td>
+      <td class="ov-d">${esc(pl.updated ? ago(pl.updated) : '')}</td>
+      <td class="ov-a"><a class="btn small" href="${esc(plUrl(pl.id))}">Öffnen</a> <button class="btn small quiet" data-pl-del="${esc(pl.id)}">Löschen</button></td>
+    </tr>`).join('')}</tbody></table></div>`
+    : '<p class="ov-empty">Noch keine Playlist. Kreuz unter „Szenen“ Szenen an und tipp auf „An Playlist anhängen“.</p>';
+}
+
+// Löschen mit Rückfrage; „Rückgängig“ legt sie wieder an
+function removePlaylist(pl) {
+  if (!pl || !confirm(`Playlist „${pl.name}“ mit ${pl.items.length} ${pl.items.length === 1 ? 'Szene' : 'Szenen'} löschen?`)) return false;
+  deletePlaylist(pl.id);
+  return true;
+}
+
+// ===== An Playlist anhängen =====
+let addList = [];
+function openAddDialog() {
+  const list = filtered();
+  addList = view.picked.size ? list.filter(s => view.picked.has(sceneKey(s))) : list;
+  if (!addList.length) { showToast('Wähl zuerst Szenen aus.'); return; }
+  const all = listPlaylists();
+  $('#plWhat').textContent = `${addList.length} ${addList.length === 1 ? 'Szene' : 'Szenen'}${view.picked.size ? ' (angekreuzt)' : ' (alle der Liste)'} aus Sicht von „${view.team}“. Szenen, die schon in der Playlist sind, kommen nicht doppelt.`;
+  const last = all[0];
+  $('#plChoices').innerHTML = all.map(pl => `<label><input type="radio" name="pl" value="${esc(pl.id)}" ${pl === last ? 'checked' : ''}> ${esc(pl.name)} <span class="note">${esc(plMeta(pl))}</span></label>`).join('');
+  $('#plNewRadio').checked = !all.length;
+  const cats = [...view.filter].map(catLabel).join(', ');
+  $('#plNewName').value = [view.team, cats].filter(Boolean).join(' · ').slice(0, 80);
+  $('#plDialog').showModal();
+  if (!all.length) $('#plNewName').select();
+}
+function addToPlaylist() {
+  const id = (new FormData($('#plForm')).get('pl') || '').toString();
+  let pl = id ? getPlaylist(id) : createPlaylist($('#plNewName').value || view.team);
+  if (!pl) { showToast('Diese Playlist gibt es nicht mehr.'); return; }
+  const r = addScenes(pl, addList, view.team);
+  if (r.added || !id) { try { savePlaylist(r.playlist); } catch (e) { showToast(e.message); return; } }
+  view.picked.clear();
+  const parts = [`${r.added} ${r.added === 1 ? 'Szene' : 'Szenen'} an „${r.playlist.name}“ angehängt`];
+  if (r.skipped) parts.push(`${r.skipped} ${r.skipped === 1 ? 'war' : 'waren'} schon drin`);
+  if (r.full) parts.push(`${r.full} passten nicht mehr hinein (höchstens 300)`);
+  showToast(`${parts.join(', ')}.`, { href: plUrl(r.playlist.id), text: 'Playlist öffnen' });
+  render();
+}
+$('#plForm').addEventListener('submit', e => { e.preventDefault(); $('#plDialog').close(); addToPlaylist(); });
+$('#plForm').addEventListener('click', e => { if (e.target.closest('[data-pl-cancel]')) $('#plDialog').close(); });
+$('#plNewName').addEventListener('focus', () => { $('#plNewRadio').checked = true; });
+$('#addToPlBtn').addEventListener('click', openAddDialog);
+$('#pickAllBtn').addEventListener('click', () => {
+  if (view.picked.size) view.picked.clear(); else filtered().forEach(s => view.picked.add(sceneKey(s)));
+  render();
+});
+$('#sceneList').addEventListener('change', e => {
+  const c = e.target.closest('[data-pick]');
+  if (!c) return;
+  if (c.checked) view.picked.add(c.dataset.pick); else view.picked.delete(c.dataset.pick);
+  render();
+});
+
+// ===== Bearbeiten in der Playlist-Ansicht =====
+$('#sceneList').addEventListener('click', e => {
+  if (!view.playlist) return;
+  const b = e.target.closest('[data-move],[data-remove],[data-shift],[data-note],[data-note-done]');
+  if (!b) return;
+  const pl = view.playlist;
+  if (b.dataset.move) { const [dir, id] = b.dataset.move.split(':'); changePlaylist(moveItem(pl, id, Number(dir))); }
+  else if (b.dataset.remove) {
+    const id = b.dataset.remove, i = pl.items.findIndex(x => x.id === id), it = pl.items[i];
+    if (view.current === id) view.current = null;
+    changePlaylist(removeItem(pl, id));
+    showToast(`„${it.code}“ entfernt.`);
+    const t = $('#toast'), undo = document.createElement('button');
+    undo.className = 'linkbtn'; undo.textContent = 'Rückgängig';
+    undo.addEventListener('click', () => {
+      const cur = view.playlist; if (!cur || cur.id !== pl.id) return;
+      const items = cur.items.slice(); items.splice(Math.min(i, items.length), 0, it);
+      changePlaylist({ ...cur, items, updated: new Date().toISOString() });
+    });
+    t.append(' ', undo);
+  } else if (b.dataset.shift) {
+    const [which, sec, id] = b.dataset.shift.split(':');
+    changePlaylist(shiftItem(pl, id, which, Number(sec)));
+    const it = view.playlist.items.find(x => x.id === id);
+    if (it && view.current === id) out.seek(which === 'start' ? it.s : Math.max(it.s, it.e - 3)); // gleich zeigen, wo die Szene jetzt beginnt bzw. endet
+  } else if (b.dataset.note) { view.editNote = b.dataset.note; render(); }
+  else if (b.dataset.noteDone) saveNote(b.dataset.noteDone);
+});
+function saveNote(id) {
+  const inp = document.querySelector(`[data-note-input="${CSS.escape(id)}"]`);
+  view.editNote = null;
+  if (inp) changePlaylist(setNote(view.playlist, id, inp.value));
+  render();
+}
+$('#sceneList').addEventListener('keydown', e => {
+  const inp = e.target.closest('[data-note-input]');
+  if (!inp) return;
+  if (e.key === 'Enter') { e.preventDefault(); saveNote(inp.dataset.noteInput); }
+  else if (e.key === 'Escape') { e.preventDefault(); view.editNote = null; render(); }
+});
+$('#plName').addEventListener('change', e => {
+  if (!view.playlist) return;
+  const next = rename(view.playlist, e.target.value);
+  if (next === view.playlist) e.target.value = view.playlist.name; else changePlaylist(next);
+});
+$('#plName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#plDelete').addEventListener('click', () => { if (removePlaylist(view.playlist)) location.href = 'szenen.html'; });
+$('#playlistList').addEventListener('click', e => {
+  const b = e.target.closest('[data-pl-del]');
+  if (b && removePlaylist(getPlaylist(b.dataset.plDel))) render();
+});
+
+// Playlist öffnen (?playlist=…): keine Liga, kein Team, keine Spiele laden
+function openPlaylist(id) {
+  const pl = ID_RE.test(id) ? getPlaylist(id) : null;
+  if (!pl) { showError('Diese Playlist gibt es in diesem Browser nicht. Angemeldet erscheint sie nach dem Abgleich mit deinem Account.'); view.tab = 'playlists'; return false; }
+  view.playlist = pl;
+  view.team = null;
+  $('#loadNote').textContent = '';
+  return true;
+}
+// Nach einem Abgleich mit dem Account: Liste bzw. geöffnete Playlist neu holen
+onPlaylistsChanged(() => {
+  if (view.playlist) {
+    const fresh = getPlaylist(view.playlist.id);
+    if (!fresh) { showToast('Diese Playlist wurde auf einem anderen Gerät gelöscht.'); }
+    else view.playlist = fresh;
+  }
+  render();
+});
+async function syncPlaylistsNow() {
+  try {
+    const r = await syncPlaylists();
+    plStore = r ? 'In diesem Browser gespeichert und mit deinem Account abgeglichen.' : 'In diesem Browser gespeichert. Angemeldet erscheinen deine Playlisten auf allen Geräten.';
+    if (r && r.errors) plStore += ' Ein Teil ließ sich gerade nicht abgleichen.';
+  } catch (e) { plStore = 'In diesem Browser gespeichert. Der Abgleich mit dem Account klappt gerade nicht.'; }
+  if (!view.playlist) renderPlaylists();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncPlaylistsNow(); });
+
 // ===== Bedienung =====
 async function shareScene(s) {
   const url = sceneUrl(new URL('./', location.href).toString(), { game: s.gameId, video: s.video, t: s.start, event: s.eventId ?? null });
@@ -1125,6 +1364,13 @@ async function init() {
   const cloud = Promise.race([syncAll().catch(() => null), new Promise(ok => setTimeout(ok, 5000))]);
   try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Vokabular kein Filter nach Torbeschreibung */ }
   await cloud;
+  // Playlist: kommt aus diesem Browser (vorher mit dem Account abgeglichen)
+  const plId = params.get('playlist');
+  if (plId) {
+    await Promise.race([syncPlaylistsNow(), new Promise(ok => setTimeout(ok, 4000))]);
+    if (openPlaylist(plId)) { render(); return; }
+  } else syncPlaylistsNow();
+  if (params.get('reiter') === 'playlisten') view.tab = 'playlists';
   // Einzelspiel aus der Spielansicht bzw. einem Teilen-Link
   const single = params.get('spiel');
   if (single && /^\d{1,9}$/.test(single)) {

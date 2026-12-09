@@ -11,6 +11,7 @@ require __DIR__ . '/../web/api/lib/syncs.php';
 require __DIR__ . '/../web/api/lib/auth.php';
 require __DIR__ . '/../web/api/lib/access.php';
 require __DIR__ . '/../web/api/lib/states.php';
+require __DIR__ . '/../web/api/lib/playlists.php';
 require __DIR__ . '/../web/api/lib/mail.php';
 
 $fails = 0;
@@ -297,6 +298,34 @@ try {
     ft_delete_user($db, $sA);
     check('Account löschen nimmt seine Stände und Freigaben mit', (int) $db->query("SELECT COUNT(*) FROM user_states WHERE user_id = $sA")->fetchColumn() === 0
         && (int) $db->query('SELECT COUNT(*) FROM state_shares')->fetchColumn() === 0);
+
+    // ===== Playlisten am Account (lib/playlists.php) =====
+    $pA = $mk('playlist-a@example.org'); $pB = $mk('playlist-b@example.org');
+    $pl = fn(string $name, array $items = []) => json_decode(json_encode(['id' => 'Abcdefghij-_', 'name' => $name, 'created' => 'x', 'updated' => 'y',
+        'items' => $items, 'extra' => new stdClass()]));
+    $item = ['id' => 'aaaaaaaa', 'g' => 58668, 'v' => 'lfIFpRsE55I', 's' => 10.5, 'e' => 20, 'code' => 'Tor BAL', 'labels' => [['Spielzeit', '5:53']]];
+    $pfail = function (callable $f): ?int { try { $f(); return null; } catch (FtPlaylistError $e) { return $e->status; } };
+    check('Playlist anlegen: Revision 1', ft_playlist_put($db, $pA, 'Abcdefghij-_', 0, $pl('Überzahl', [$item]))['rev'] === 1);
+    $got = ft_playlist_get($db, $pA, 'Abcdefghij-_');
+    check('Playlist lesen: Inhalt unverändert, {} bleibt {}', $got['data']->name === 'Überzahl' && $got['data']->items[0]->s === 10.5
+        && json_encode($got['data']->extra) === '{}', json_encode($got));
+    check('Playlist eines Accounts sieht kein anderer', ft_playlist_get($db, $pB, 'Abcdefghij-_') === null && ft_playlists_list($db, $pB) === []);
+    check('Gleiche ID bei einem anderen Account: eigene Playlist', ft_playlist_put($db, $pB, 'Abcdefghij-_', 0, $pl('Andere'))['rev'] === 1
+        && ft_playlist_get($db, $pA, 'Abcdefghij-_')['data']->name === 'Überzahl');
+    check('Playlist: veraltete Revision gibt Konflikt', ft_playlist_put($db, $pA, 'Abcdefghij-_', 0, $pl('X'))['conflict']['rev'] === 1
+        && ft_playlist_put($db, $pA, 'Abcdefghij-_', 1, $pl('Neu'))['rev'] === 2);
+    check('Playlist: ID muss passen, Name nötig, Szenen geprüft',
+        $pfail(fn() => ft_playlist_put($db, $pA, 'Zzzzzzzzzzzz', 0, $pl('X'))) === 400
+        && $pfail(fn() => ft_playlist_put($db, $pA, 'Abcdefghij-_', 2, $pl('   '))) === 400
+        && $pfail(fn() => ft_playlist_put($db, $pA, 'Abcdefghij-_', 2, $pl(str_repeat('ä', 81)))) === 400
+        && $pfail(fn() => ft_playlist_put($db, $pA, 'Abcdefghij-_', 2, $pl('X', [['v' => '../etc', 's' => 1, 'e' => 2]]))) === 400
+        && $pfail(fn() => ft_playlist_put($db, $pA, 'Abcdefghij-_', 2, $pl('X', array_fill(0, PLAYLIST_ITEMS_MAX + 1, $item)))) === 400
+        && ft_playlist_put($db, $pA, 'Abcdefghij-_', 2, $pl(str_repeat('ä', 80)))['rev'] === 3);
+    check('Playlist löschen nur mit passender Revision', isset(ft_playlist_delete($db, $pA, 'Abcdefghij-_', 1)['conflict'])
+        && ft_playlist_delete($db, $pA, 'Abcdefghij-_', 3) === ['deleted' => true] && ft_playlists_list($db, $pA) === []
+        && ft_playlist_delete($db, $pA, 'Abcdefghij-_', 3) === ['deleted' => true]);
+    ft_delete_user($db, $pB);
+    check('Account löschen nimmt seine Playlisten mit', (int) $db->query('SELECT COUNT(*) FROM playlists')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

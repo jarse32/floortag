@@ -369,6 +369,31 @@ JAR="$TMP/trainer"
 stpost "Stand löschen"                       200 "{\"action\":\"delete\",$ST,\"base_rev\":1}"
 [[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Gelöscht" || { echo "FEHLER nicht gelöscht"; FAILS=$((FAILS+1)); }
 
+# ===== Playlisten am Account (api/playlists.php) =====
+plpost() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: ${4:-application/json}" --data-binary "$3" "http://127.0.0.1:$PX/api/playlists.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+plget() { curl -s -b "$JAR" -o "$TMP/body" -w '%{http_code}' "http://127.0.0.1:$PX/api/playlists.php${1:-}"; }
+JAR="$TMP/fremd"
+[[ $(plget) == 401 ]] && echo "ok    Playlisten ohne Anmeldung: 401" || { echo "FEHLER Playlisten ohne Anmeldung"; FAILS=$((FAILS+1)); }
+JAR="$TMP/trainer"
+PL='{"id":"PlaylistId01","name":"Überzahl","created":"x","updated":"y","items":[{"id":"aaaaaaaa","g":58668,"v":"lfIFpRsE55I","s":10,"e":20,"code":"Tor BAL","labels":[],"note":"Staffelung"}]}'
+plpost "Playlist: nur JSON"                  415 "{\"action\":\"put\",\"id\":\"PlaylistId01\",\"base_rev\":0,\"data\":$PL}" "text/plain"
+plpost "Playlist anlegen"                    200 "{\"action\":\"put\",\"id\":\"PlaylistId01\",\"base_rev\":0,\"data\":$PL}"
+expect "Playlist: Revision 1" "d['rev'] == 1"
+plpost "Playlist: veraltete Revision"        409 "{\"action\":\"put\",\"id\":\"PlaylistId01\",\"base_rev\":0,\"data\":$PL}"
+expect "Playlist: Konflikt bringt die aktuelle mit" "d['current']['rev'] == 1 and d['current']['data']['items'][0]['note'] == 'Staffelung'"
+plpost "Playlist: ungültige ID"              400 "{\"action\":\"put\",\"id\":\"../x\",\"base_rev\":0,\"data\":$PL}"
+[[ $(plget) == 200 ]] && expect "Playlisten: Liste ohne Inhalte" "d['playlists'] == [{'id': 'PlaylistId01', 'rev': 1, 'updated': d['playlists'][0]['updated']}]"
+[[ $(plget "?id=PlaylistId01") == 200 ]] && expect "Playlist lesen" "d['data']['name'] == 'Überzahl'"
+JAR="$TMP/mitglied"
+[[ $(plget "?id=PlaylistId01") == 404 ]] && echo "ok    Anderer Account sieht die Playlist nicht" || { echo "FEHLER fremde Playlist sichtbar"; FAILS=$((FAILS+1)); }
+JAR="$TMP/trainer"
+plpost "Playlist löschen"                    200 '{"action":"delete","id":"PlaylistId01","base_rev":1}'
+[[ $(plget "?id=PlaylistId01") == 404 ]] && echo "ok    Playlist gelöscht" || { echo "FEHLER Playlist nicht gelöscht"; FAILS=$((FAILS+1)); }
+
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
 
