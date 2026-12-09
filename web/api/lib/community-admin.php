@@ -15,6 +15,12 @@ require_once __DIR__ . '/community.php';
 $db = ft_db();
 [$cmd, $arg] = [$argv[1] ?? '', $argv[2] ?? ''];
 $id = ctype_digit($arg) ? (int) $arg : 0;
+// Adresse des Besitzers, damit der Betreiber ihn über Ausblenden bzw. Löschen informieren kann (Begründung nach Art. 17 DSA)
+$owner = function (int $layer) use ($db): ?string {
+    $st = $db->prepare('SELECT u.email FROM community_layers l JOIN users u ON u.id = l.user_id WHERE l.id = ?');
+    $st->execute([$layer]);
+    return $st->fetchColumn() ?: null;
+};
 switch ($cmd) {
     case 'reports':
         $list = ft_community_reports($db, $arg !== '--alle');
@@ -27,12 +33,13 @@ switch ($cmd) {
         break;
     case 'hide': case 'show':
         if (!$id || !ft_community_hide($db, $id, $cmd === 'hide')) { fwrite(STDERR, "Ebene $arg nicht gefunden.\n"); exit(1); }
-        echo $cmd === 'hide' ? "Ebene $id ausgeblendet.\n" : "Ebene $id wieder sichtbar.\n";
+        echo $cmd === 'hide' ? "Ebene $id ausgeblendet. Bitte den Besitzer mit Begründung informieren: " . ($owner($id) ?? '–') . "\n" : "Ebene $id wieder sichtbar.\n";
         break;
     case 'delete':
         if (!$id) { fwrite(STDERR, "Ebene fehlt.\n"); exit(1); }
+        $mail = $owner($id);
         ft_transaction($db, fn($db) => ft_community_delete($db, $id));
-        echo "Ebene $id gelöscht.\n";
+        echo "Ebene $id gelöscht. Bitte den Besitzer mit Begründung informieren: " . ($mail ?? '–') . "\n";
         break;
     case 'close':
         if (!$id || !ft_community_close_report($db, $id)) { fwrite(STDERR, "Meldung $arg nicht gefunden.\n"); exit(1); }
