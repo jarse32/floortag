@@ -32,7 +32,8 @@ function set_session_cookie(string $value, int $expires): void {
     setcookie(SESSION_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
         'httponly' => true, 'samesite' => 'Lax']);
 }
-function public_user(?array $u): ?array { return $u ? ['email' => $u['email'], 'created' => $u['created']] : null; }
+// Was die Seite über den Account erfährt: id (nur zum Zuordnen der Abgleich-Basen in cloud.js), Adresse, Anlagedatum
+function public_user(?array $u): ?array { return $u ? ['id' => (int) $u['id'], 'email' => $u['email'], 'created' => $u['created']] : null; }
 
 try {
     $db = ft_db();

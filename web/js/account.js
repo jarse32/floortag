@@ -50,6 +50,16 @@ export function takeReturn() {
   return (v && safeReturn(v)) || './';
 }
 
+// Nach Abmelden oder Löschen: Abgleich-Basen vergessen (floortag-cloud:…, siehe cloud.js), der Stand im Browser bleibt.
+// Meldet sich später jemand anderes an, wird zusammengeführt statt gelöscht.
+function forgetCloudBases() {
+  try {
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; if (k.startsWith('floortag-cloud:')) drop.push(k); }
+    drop.forEach(k => localStorage.removeItem(k));
+  } catch (e) { /* ohne Speicher nichts zu vergessen */ }
+}
+
 const dateDe = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 
 // Bereich „Dein Account“: Adresse, Abmelden, Account löschen (mit Rückfrage). onChange(user) nach Abmelden bzw. Löschen.
@@ -66,9 +76,9 @@ export function renderAccountPanel(el, user, { onChange = () => {}, extra = '' }
   };
   const askDelete = () => {
     show(`<p><strong>Account endgültig löschen?</strong></p>
-      <p class="note">Deine E-Mail-Adresse und alle Anmeldungen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
+      <p class="note">Deine E-Mail-Adresse, alle Anmeldungen und deine Stände am Account werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
       Du verlässt alle Teams; bist du irgendwo der einzige Trainer, übernimmt das dienstälteste Mitglied, Teams ohne andere Mitglieder werden gelöscht.
-      Was in diesem Browser gespeichert ist (Syncs, Tags), bleibt erhalten.</p>
+      Was in diesem Browser gespeichert ist (Syncs, Tags), bleibt erhalten. Andere Geräte behalten ihren Stand ebenfalls.</p>
       <div class="acc-actions">
         <button class="btn acc-danger-solid" data-acc="delete">Jetzt löschen</button>
         <button class="btn ghost" data-acc="cancel">Abbrechen</button>
@@ -85,9 +95,11 @@ export function renderAccountPanel(el, user, { onChange = () => {}, extra = '' }
     try {
       if (b.dataset.acc === 'logout') {
         await authPost('logout');
-        show('<p>Du bist abgemeldet.</p>');
+        forgetCloudBases();
+        show('<p>Du bist abgemeldet. Dein Stand bleibt in diesem Browser.</p>');
       } else {
         await authPost('delete');
+        forgetCloudBases();
         show('<p>Dein Account ist gelöscht.</p>');
       }
       onChange(null);
@@ -113,7 +125,7 @@ function accountDialog(user, slot) {
   d.innerHTML = `<div class="help-head"><h2 id="accountTitle">Dein Account</h2><button class="help-close" aria-label="Schließen">✕</button></div><div class="acc-body"></div>`;
   d.querySelector('.help-close').onclick = () => d.close();
   renderAccountPanel(d.querySelector('.acc-body'), user, {
-    extra: '<p><a href="team.html">Deine Teams</a> · Teams anlegen, Mitglieder einladen</p><p class="note">Syncs und Tags im Team kommen als Nächstes.</p>',
+    extra: '<p class="note">Deine Stände (Sync, Tags, Torbeschreibungen) gleichen sich automatisch mit allen Geräten ab, auf denen du angemeldet bist.</p><p><a href="team.html">Deine Teams</a> · Teams anlegen, Mitglieder einladen</p>',
     onChange: () => { slot.innerHTML = ''; }
   });
   d.showModal();

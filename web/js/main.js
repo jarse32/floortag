@@ -19,6 +19,8 @@ import { GUIDES, introSeen, markIntroSeen } from './help.js';
 import { leagueLengths, shouldApplyLeague, applyLeagueLengths, fetchLeagueInfo } from './leagueinfo.js';
 import { decideOnLoad, adoptPublished, publishSync, fetchPublished, fetchIndex, fetchVersions, fetchProposals, decideProposal, contributionText, setToken, getToken, tokenValid, fetchAccess, assignSync, canEditPublished } from './publish.js';
 import { rememberReturn } from './account.js';
+import { syncGame, schedulePush } from './cloud.js';
+import { onLocalChange } from './storage.js';
 import { toggleLineupPlayer } from './lineups.js';
 import { sceneUrl, parseScene, parseVideoParam, stripScene, canShareNative } from './scenelink.js';
 import { ppStartOf, setPpStart } from './ppstart.js';
@@ -190,15 +192,51 @@ function restoreState() {
   if (ui.shared) applySharePayload(ui.shared);
   return hadLocal;
 }
-function setVideo(id) {
+async function setVideo(id) {
   state.videoId = id;
-  const hadLocal = restoreState();
+  let hadLocal = restoreState();
   ui.published = null; ui.publishOffer = false; ui.pubVersions = null; ui.proposals = null; ui.pubAccess = null;
   renderAll();
   showVideo(id);
+  // Angemeldet: erst den Stand vom Account einmischen, dann Ligalängen und veröffentlichten Sync prüfen,
+  // sonst würde auf einem neuen Gerät der veröffentlichte Sync den eigenen vom Account verdrängen
+  if (!ui.shared) hadLocal = (await pullFromAccount(id, hadLocal)) ?? hadLocal;
+  if (state.videoId !== id) return;
   checkLeague(hadLocal);
   checkPublished(id, hadLocal);
 }
+// Gibt zurück, ob es danach einen eigenen Stand gibt (undefined: nichts geändert oder nicht angemeldet)
+async function pullFromAccount(id, hadBefore) {
+  const game = state.game;
+  let r = null;
+  try { r = await withTimeout(syncGame(game.id, id), 6000); }
+  catch (e) { console.warn('FloorTag: Abgleich mit dem Account', e.message); return undefined; }
+  if (!r || !r.changedLocal || state.game !== game || state.videoId !== id) return undefined;
+  const hadLocal = restoreState();
+  renderAll();
+  showToast(hadBefore ? 'Änderungen von deinem Account übernommen.' : 'Deinen Stand vom Account geladen.');
+  return hadLocal;
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), ms))]);
+// Jede gespeicherte Änderung geht nach kurzer Pause an den Account (nur angemeldet, nie in der geteilten Ansicht).
+// Kam dabei etwas von einem anderen Gerät dazu, den Stand neu laden.
+const isOpen = (gameId, videoId) => state.game && state.game.id === gameId && (state.videoId || 'ohne-video') === videoId;
+function reloadFromAccount(gameId, videoId) {
+  if (!isOpen(gameId, videoId) || ui.shared) return;
+  restoreState();
+  renderAll();
+  showToast('Änderungen von deinem Account übernommen.');
+}
+onLocalChange((gameId, videoId) => {
+  if (state.sharedView || ui.shared) return;
+  schedulePush(gameId, videoId, r => { if (r.changedLocal) reloadFromAccount(gameId, videoId); });
+});
+// Zurück im Tab (z. B. nach Arbeit auf dem anderen Gerät): Stand vom Account holen
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !state.game || ui.shared) return;
+  const g = state.game.id, v = state.videoId || 'ohne-video';
+  try { const r = await syncGame(g, v); if (r && r.changedLocal) reloadFromAccount(g, v); } catch (e) { /* nächstes Mal */ }
+});
 
 // Drittellänge und Verlängerung aus den Ligadaten übernehmen, sofern nicht von Hand eingestellt
 async function checkLeague(hadLocal) {

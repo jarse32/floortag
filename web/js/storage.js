@@ -8,6 +8,14 @@ import { computeProgress, gameMeta } from './progress.js';
 
 const SYNC_VERSION = 2;
 
+// Wer wissen will, dass ein Stand gespeichert wurde (Abgleich mit dem Account, cloud.js), meldet sich hier an.
+// Bewusst als Rückruf, damit storage.js ohne Netz und ohne Account auskommt (Tests, geteilte Ansicht).
+let changeListener = null;
+export function onLocalChange(fn) { changeListener = fn; }
+function changed() {
+  if (changeListener && state.game) { try { changeListener(state.game.id, state.videoId || 'ohne-video'); } catch (e) { /* Abgleich darf Speichern nie stören */ } }
+}
+
 function storageKey() { return `floortag:${state.game && state.game.id}:${state.videoId || 'ohne-video'}`; }
 
 export function save() {
@@ -22,6 +30,7 @@ export function save() {
     }));
   } catch (e) { /* Speicher nicht verfügbar */ }
   saveMeta();
+  changed();
 }
 
 // ===== Eckdaten und Fortschritt für die Übersicht =====
@@ -139,6 +148,7 @@ export function saveTags() {
   if (state.sharedView) return;
   try { localStorage.setItem(tagKey(), JSON.stringify({ tags: state.tags, complete: state.complete, lineups: state.lineups, goalDesc: state.goalDesc })); } catch (e) { /* Speicher nicht verfügbar */ }
   saveMeta();
+  changed();
 }
 export function buildTagFile() {
   return {

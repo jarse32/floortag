@@ -21,7 +21,7 @@ export const GUIDES = {
       'Spielzeit im Saisonmanager falsch? Setz das Ereignis an die richtige Stelle. Passt sie nicht zur Reihenfolge, bietet FloorTag an, die Spielzeit zu korrigieren (markiert mit *).',
       'Eine einzelne Szene verschicken: Ereignis antippen und „Link zur Szene kopieren“ (auf dem Handy „Szene teilen“). Der Link öffnet das Spiel im Modus Ansehen ab der Szene.',
       'Unter „Übersicht“ siehst du alle Spiele dieses Browsers mit ihrer Stufe und den Spielplan einer Liga.',
-      'Dein Stand wird automatisch in diesem Browser gespeichert, nicht auf anderen Geräten. Fürs Handy oder für andere schickst du einen Link über „Link teilen“. „Sync speichern“ legt zusätzlich eine Datei an.'
+      'Dein Stand wird automatisch in diesem Browser gespeichert. Bist du angemeldet, gleicht er sich zusätzlich mit deinen anderen Geräten ab. Für andere schickst du einen Link über „Link teilen“. „Sync speichern“ legt zusätzlich eine Datei an.'
     ]
   },
   analysis: {

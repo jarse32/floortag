@@ -323,6 +323,32 @@ team "Team löschen"                        200 "{\"action\":\"delete\",\"team\"
 [[ $(python3 -I -c "import sqlite3; c=sqlite3.connect('$TMP/floortag.sqlite'); print(c.execute('select o.video_id, u.email, o.team_id from sync_owners o join users u on u.id = o.user_id').fetchall(), c.execute('select count(*) from sync_owners').fetchone()[0], c.execute(\"select count(*) from syncs where video_id='lfIFpRsE55I'\").fetchone()[0])") == "[('ccccccccccc', 'trainer@example.org', None)] 1 1" ]] \
   && echo "ok    Team weg: Zuordnung weg, Sync bleibt" || { echo "FEHLER Zuordnung nach Team-Löschen"; FAILS=$((FAILS+1)); }
 
+# ===== Eigener Stand am Account (api/states.php) =====
+stpost() {
+  local status
+  status=$(curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' -X POST -H "Content-Type: ${4:-application/json}" --data-binary "$3" "http://127.0.0.1:$PX/api/states.php")
+  if [[ $status == "$2" ]]; then echo "ok    $1 ($status)"; else echo "FEHLER $1: erwartet $2, bekommen $status $(cat "$TMP/body")"; FAILS=$((FAILS+1)); fi
+}
+stget() { curl -s -b "$JAR" -o "$TMP/body" -w '%{http_code}' "http://127.0.0.1:$PX/api/states.php${1:-}"; }
+JAR="$TMP/fremd"
+[[ $(stget) == 401 ]] && echo "ok    Stände ohne Anmeldung: 401" || { echo "FEHLER Stände ohne Anmeldung"; FAILS=$((FAILS+1)); }
+JAR="$TMP/trainer"
+ST='"game_id":58668,"video_id":"lfIFpRsE55I"'
+stpost "Stand: nur JSON"                     415 "{\"action\":\"put\",$ST,\"base_rev\":0}" "text/plain"
+stpost "Stand anlegen"                       200 "{\"action\":\"put\",$ST,\"base_rev\":0,\"sync\":{\"periods\":{},\"placed\":{\"11\":900}},\"tags\":{\"tags\":[{\"id\":\"a\",\"v\":10}],\"lineups\":{}},\"meta\":{\"home\":\"Heim\"}}"
+expect "Revision 1" "d['rev'] == 1"
+stpost "Veraltete Revision"                  409 "{\"action\":\"put\",$ST,\"base_rev\":0,\"sync\":{}}"
+expect "Konflikt bringt den aktuellen Stand mit" "d['current']['rev'] == 1 and d['current']['tags']['tags'][0]['id'] == 'a'"
+[[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 200 ]] && grep -q '"periods":{}' "$TMP/body" && grep -q '"lineups":{}' "$TMP/body" \
+  && echo "ok    Stand lesen, leere Objekte bleiben {}" || { echo "FEHLER Stand lesen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+[[ $(stget) == 200 ]] && expect "Liste ohne Inhalte" "d['states'] == [{'game_id': 58668, 'video_id': 'lfIFpRsE55I', 'rev': 1, 'updated': d['states'][0]['updated']}]"
+[[ $(stget "?spiel=58668&video=..%2Fx") == 400 ]] && echo "ok    Ungültiges Video: 400" || { echo "FEHLER ungültiges Video"; FAILS=$((FAILS+1)); }
+JAR="$TMP/mitglied"
+[[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Anderer Account sieht den Stand nicht" || { echo "FEHLER fremder Stand sichtbar"; FAILS=$((FAILS+1)); }
+JAR="$TMP/trainer"
+stpost "Stand löschen"                       200 "{\"action\":\"delete\",$ST,\"base_rev\":1}"
+[[ $(stget "?spiel=58668&video=lfIFpRsE55I") == 404 ]] && echo "ok    Gelöscht" || { echo "FEHLER nicht gelöscht"; FAILS=$((FAILS+1)); }
+
 check "Budget erschöpft"           429 - "/api/game.php?id=556"
 check "Budget erschöpft, Cache-Treffer geht trotzdem" 200 HIT "/api/game.php?id=58668"
 

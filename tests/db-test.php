@@ -10,6 +10,7 @@
 require __DIR__ . '/../web/api/lib/syncs.php';
 require __DIR__ . '/../web/api/lib/auth.php';
 require __DIR__ . '/../web/api/lib/access.php';
+require __DIR__ . '/../web/api/lib/states.php';
 require __DIR__ . '/../web/api/lib/mail.php';
 
 $fails = 0;
@@ -246,6 +247,27 @@ try {
     ft_team_delete($db, $tB, $t2);
     check('Team löschen nimmt seine Zuordnungen mit', (int) $db->query('SELECT COUNT(*) FROM sync_owners')->fetchColumn() === 0 && sync_row($db, 'Vid_eins_01') !== null);
     $db->exec('DELETE FROM syncs');
+
+    // ===== Eigener Stand am Account (lib/states.php) =====
+    $sA = $mk('stand-a@example.org'); $sB = $mk('stand-b@example.org');
+    $layer = json_decode('{"periods":{},"placed":{"11":900},"syncSource":null}'); // als Objekte wie in api/states.php
+    $r1 = ft_state_put($db, $sA, 58668, 'lfIFpRsE55I', 0, $layer, json_decode('{"tags":[{"id":"a","v":1}]}'), null);
+    check('Stand anlegen: Revision 1', $r1['rev'] === 1);
+    $got = ft_state_get($db, $sA, 58668, 'lfIFpRsE55I');
+    check('Leeres Objekt bleibt {} (nicht [])', json_encode($got['sync']) === '{"periods":{},"placed":{"11":900},"syncSource":null}', json_encode($got['sync']));
+    check('Stand eines Accounts sieht kein anderer', ft_state_get($db, $sB, 58668, 'lfIFpRsE55I') === null && ft_states_list($db, $sB) === []);
+    check('Veraltete Revision: Konflikt mit aktuellem Stand', ft_state_put($db, $sA, 58668, 'lfIFpRsE55I', 0, $layer, null, null)['conflict']['rev'] === 1);
+    check('Passende Revision: Revision 2', ft_state_put($db, $sA, 58668, 'lfIFpRsE55I', 1, $layer, null, null)['rev'] === 2
+        && ft_state_get($db, $sA, 58668, 'lfIFpRsE55I')['tags'] === null);
+    ft_state_put($db, $sA, 58668, 'ohne-video', 0, $layer, null, null);
+    check('Liste ohne Inhalte', count(ft_states_list($db, $sA)) === 2 && !isset(ft_states_list($db, $sA)[0]['sync']));
+    check('Löschen nur mit passender Revision', isset(ft_state_delete($db, $sA, 58668, 'lfIFpRsE55I', 1)['conflict'])
+        && ft_state_delete($db, $sA, 58668, 'lfIFpRsE55I', 2) === ['deleted' => true] && ft_state_get($db, $sA, 58668, 'lfIFpRsE55I') === null);
+    try { ft_state_put($db, $sA, 1, 'ohne-video', 0, ['x' => str_repeat('a', STATE_MAX_BYTES)], null, null); check('Zu großer Stand abgelehnt', false); }
+    catch (FtStateError $e) { check('Zu großer Stand abgelehnt', $e->status === 413); }
+    check('Video-IDs: 11 Zeichen oder ohne-video', ft_state_video_ok('lfIFpRsE55I') && ft_state_video_ok('ohne-video') && !ft_state_video_ok('../x') && !ft_state_video_ok('ohne'));
+    ft_delete_user($db, $sA);
+    check('Account löschen nimmt seine Stände mit', (int) $db->query('SELECT COUNT(*) FROM user_states')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

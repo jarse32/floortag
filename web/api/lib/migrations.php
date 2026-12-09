@@ -144,5 +144,22 @@ function ft_migrations(): array {
             $db->exec('CREATE INDEX sync_owners_user ON sync_owners (user_id)');
             $db->exec('CREATE INDEX sync_owners_team ON sync_owners (team_id)');
         },
+
+        // 6: Eigener Stand pro Account, Spiel und Video (Sync-Ebene, Tag-Ebene, Eckdaten als JSON), mit Revision
+        // für den Abgleich zwischen Geräten. Nur für den Account selbst lesbar; fällt mit dem Account weg.
+        6 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE user_states (
+                user_id {ref} NOT NULL,
+                game_id INTEGER NOT NULL,
+                video_id VARCHAR(11){bin} NOT NULL,
+                rev INTEGER NOT NULL,
+                updated VARCHAR(20) NOT NULL,
+                sync_json {longtext} NULL,
+                tags_json {longtext} NULL,
+                meta_json {longtext} NULL,
+                PRIMARY KEY (user_id, game_id, video_id),
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+        },
     ];
 }

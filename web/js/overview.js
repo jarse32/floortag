@@ -20,6 +20,8 @@ import { installTooltips } from './tooltip.js';
 import * as yt from './player.js';
 import { groupByDay, defaultDay, dayRange } from './schedule.js';
 import { buildBackup, readBackup, planImport, importSummary } from './backup.js';
+import { syncAll, cloudUser, removeEverywhere, schedulePush } from './cloud.js';
+import { onLocalChange } from './storage.js';
 
 const $ = s => document.querySelector(s);
 const view = { tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
@@ -62,6 +64,25 @@ function removeGame(g) {
   for (const prefix of ['floortag', 'floortag-tags', 'floortag-meta']) {
     try { localStorage.removeItem(`${prefix}:${g.gameId}:${g.video}`); } catch (e) { /* ignorieren */ }
   }
+  removeEverywhere(g.gameId, g.video).catch(() => { /* holt der nächste Abgleich nach */ });
+}
+
+// ===== Abgleich mit dem Account (cloud.js) =====
+// Angemeldet: beim Öffnen alle Stände abgleichen, danach neu zeichnen, wenn etwas von anderen Geräten kam
+async function syncWithAccount() {
+  const el = $('#cloudStatus');
+  let r;
+  try { r = await syncAll(); }
+  catch (e) { el.hidden = false; el.classList.add('warn'); el.textContent = 'Der Abgleich mit deinem Account klappt gerade nicht. Der Stand in diesem Browser bleibt erhalten.'; return false; }
+  if (!r) return false;
+  const parts = [];
+  if (r.changedLocal) parts.push(`${r.changedLocal} ${r.changedLocal === 1 ? 'Spiel' : 'Spiele'} von deinen anderen Geräten übernommen`);
+  if (r.pushed) parts.push(`${r.pushed} hochgeladen`);
+  if (r.deletedLocal) parts.push(`${r.deletedLocal} auf einem anderen Gerät gelöscht und hier entfernt`);
+  if (r.removed) parts.push(`${r.removed} auch am Account gelöscht`);
+  el.hidden = false;
+  el.textContent = `Mit deinem Account abgeglichen${parts.length ? `: ${parts.join(', ')}` : ''}.${r.errors ? ` ${r.errors} ${r.errors === 1 ? 'Spiel ließ' : 'Spiele ließen'} sich gerade nicht abgleichen.` : ''}`;
+  return r.changedLocal > 0 || r.deletedLocal > 0;
 }
 
 // ===== Sicherung aller Stände (Logik in backup.js) =====
@@ -559,6 +580,10 @@ function loadGoalsOnce(games) {
   if (!gl.loading) gl.loading = loadGoals(games);
 }
 
+let cloudOn = false; // angemeldet: Stände gleichen sich mit dem Account ab
+// Torbeschreibungen im Reiter „Tore“ gehen nach dem Speichern an den Account
+onLocalChange((gameId, videoId) => { if (!state.sharedView) schedulePush(gameId, videoId); });
+
 async function init() {
   let games = storedGames();
   const params = new URLSearchParams(location.search);
@@ -584,6 +609,14 @@ async function init() {
   installTooltips();
   setupGoals();
   if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
+  cloudOn = !!(await cloudUser());
+  const hadGames = games.length > 0;
+  if (cloudOn && await syncWithAccount()) {
+    games = storedGames(); renderMine(games); renderLeagueButtons(games);
+    // Neues Gerät: die Spiele vom Account zeigen statt des Spielplans
+    if (!hadGames && games.length && !fromUrl && !wantGoals && view.tab === 'league') setTab('mine');
+    if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
+  }
   if (wantGoals) loadGoalsOnce(games);
 
   document.querySelectorAll('[data-otab]').forEach(b => b.addEventListener('click', () => {
@@ -610,7 +643,7 @@ async function init() {
     if (rm) {
       const [gameId, ...video] = rm.dataset.remove.split(':');
       const g = games.find(x => x.gameId === Number(gameId) && x.video === video.join(':'));
-      if (g && confirm('Sync, Tags und Fortschritt dieses Spiels aus diesem Browser löschen? Das lässt sich nicht rückgängig machen.')) {
+      if (g && confirm(`Sync, Tags und Fortschritt dieses Spiels aus diesem Browser${cloudOn ? ' und deinem Account' : ''} löschen? Das lässt sich nicht rückgängig machen.`)) {
         removeGame(g); games = storedGames(); renderMine(games); renderLeagueButtons(games);
       }
     }

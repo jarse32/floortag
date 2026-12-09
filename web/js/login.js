@@ -4,6 +4,7 @@
 // und würden den Einmal-Code sonst verbrauchen. Der Code steht hinter #, erreicht also kein Serverprotokoll.
 import { esc } from './format.js';
 import { fetchUser, authPost, rememberReturn, takeReturn, renderAccountPanel } from './account.js';
+import { syncAll } from './cloud.js';
 
 const body = document.getElementById('loginBody');
 const show = html => { body.innerHTML = html; };
@@ -65,6 +66,25 @@ function loggedIn(user, fresh = false) {
     <div class="acc-actions"><a class="btn" href="${esc(target)}">${target === './' ? 'Zur Startseite' : 'Weiter, wo du warst'}</a>
     <a class="btn ghost" href="team.html">Deine Teams</a></div>`);
   renderAccountPanel(document.getElementById('accPanel'), user, { onChange: () => setTimeout(() => requestForm(), 1500) });
+  if (fresh) firstSync();
+}
+// Gleich nach der Anmeldung die Stände dieses Browsers mit dem Account abgleichen (cloud.js)
+async function firstSync() {
+  const panel = document.getElementById('accPanel');
+  const note = document.createElement('p');
+  note.className = 'note'; note.setAttribute('role', 'status');
+  note.textContent = 'Deine Stände werden mit dem Account abgeglichen …';
+  panel.after(note);
+  try {
+    const r = await syncAll();
+    if (!r) { note.remove(); return; }
+    const parts = [];
+    if (r.pushed) parts.push(`${r.pushed} ${r.pushed === 1 ? 'Spiel' : 'Spiele'} aus diesem Browser hochgeladen`);
+    if (r.changedLocal) parts.push(`${r.changedLocal} von deinen anderen Geräten übernommen`);
+    note.textContent = parts.length ? `Abgeglichen: ${parts.join(', ')}.` : 'Abgeglichen. Deine Stände sind auf dem aktuellen Stand.';
+  } catch (e) {
+    note.textContent = 'Der Abgleich klappt gerade nicht. Er läuft beim nächsten Öffnen eines Spiels oder der Übersicht erneut.';
+  }
 }
 
 async function init() {

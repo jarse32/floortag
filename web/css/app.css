@@ -786,3 +786,6 @@ main.team-page { display: block; max-width: 860px; margin: 0 auto; padding: 1.5r
 .team-syncs { margin: .3rem 0; padding-left: 1.2rem; font-size: .92rem; }
 .team-syncs li { margin: .2rem 0; }
 .team-syncs .note { margin-left: .3rem; }
+.ov-cloud { margin: .2rem 0 .7rem; }
+.ov-cloud::before { content: '✓ '; color: var(--pine); }
+.ov-cloud.warn::before { content: none; }

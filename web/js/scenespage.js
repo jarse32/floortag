@@ -1,6 +1,7 @@
 // ===== Seite „Szenen“: Szenen eines Teams über alle Spiele einer Liga =====
 // Nur gesyncte Szenen: eigener Stand in diesem Browser (mit Tags) oder veröffentlichter Sync (ohne Tags).
 // Es wird nichts gespeichert außer der zuletzt gewählten Liga und dem Team.
+import { syncAll } from './cloud.js';
 import { state } from './state.js';
 import { fmt, esc } from './format.js';
 import { SCENE_GROUPS, PERSON_ROLES, catLabel, collectScenes, countByCat, loadGameState, sideOf, teamsOf, hasSyncData, playersOf, matchesPlayer, matchesVocab, countVocab, VOCAB_FILTER_FACETS } from './scenes.js';
@@ -1080,8 +1081,11 @@ async function init() {
   if (roles.length) view.roles = new Set(roles);
   const tb = (params.get('tb') || '').split(',').filter(x => /^[a-z_]+(\.[a-z0-9_]+)+$/.test(x));
   if (tb.length) view.vfilter = new Set(tb.map(x => `fb:${x}`));
-  // Torbeschreibung braucht das Vokabular, bevor die Szenen gesammelt werden
+  // Torbeschreibung braucht das Vokabular, bevor die Szenen gesammelt werden.
+  // Angemeldet zugleich die eigenen Stände mit dem Account abgleichen (höchstens ein paar Sekunden warten)
+  const cloud = Promise.race([syncAll().catch(() => null), new Promise(ok => setTimeout(ok, 5000))]);
   try { setVocabulary(await loadVocabulary()); } catch (e) { /* ohne Vokabular kein Filter nach Torbeschreibung */ }
+  await cloud;
   // Einzelspiel aus der Spielansicht bzw. einem Teilen-Link
   const single = params.get('spiel');
   if (single && /^\d{1,9}$/.test(single)) {
