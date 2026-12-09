@@ -6,7 +6,7 @@ import { timeOf, bounds, suggestStart, suggestEnd, gameTimeAt, videoTimeAt } fro
 import { buildChapters, CHAPTER_TAGS } from './chapters.js';
 import { buildClips, EDL_SCOPES } from './export.js';
 import { powerPlayPhases } from './phases.js';
-import { ppDelayEstimate, phaseStart, phaseOfPenalty, phaseAfterBreak, ppStartOf } from './ppstart.js';
+import { ppDelayEstimate, phaseStart, phaseOfPenalty, phaseAfterBreak, ppStartOf, ppStartPlacement } from './ppstart.js';
 import { CATALOG, PANELS, panelCodes, normalizePanel, codeOf, fill, outcomeLabel, placeLabel, findTag, openPhase, shootoutScore, nextShootoutTeam, isShootout, faceoffAdvantage, goalieAt, goalkeepers } from './tags.js';
 import { personLabel } from './game.js';
 import { statPeriods, statRows, computeStats, signed, goalSituations, situationLabels } from './stats.js';
@@ -198,10 +198,18 @@ function ppHtml(e) {
     return `<div class="pp-start"><div><strong>Überzahl ${esc(describeTeam(next.team))} ${next.strength[0]} gegen ${next.strength[1]}</strong> beginnt mit dem Anpfiff: ${esc(periodTitle(next.p))}${start != null ? ` bei ${fmt(start)}` : ''}</div>
       <span class="hint">Die Strafe kam am Drittelende. Der Beginn ist der Anpfiff des nächsten Abschnitts${start != null ? '' : ', sobald du ihn setzt'}; extra setzen musst du hier nichts.</span></div>`;
   }
+  // Gesetzter Beginn nach dem Ende der Phase: nach dem Drittelende Hinweis, sonst Warnung
+  const place = s.set ? ppStartPlacement(e) : 'ok', phEnd = videoTimeAt(ph.p, ph.to);
+  const placeHint = place === 'nextPeriod'
+    ? `<p class="hint">Der Beginn liegt nach dem Drittelende. Die Überzahl wird deshalb erst im nächsten Abschnitt gespielt, ab ${fmt(s.v)}; im ${esc(periodTitle(ph.p))} gibt es keine Szene dafür.</p>`
+    : place === 'afterEnd'
+      ? `<p class="hint warn">Der gesetzte Beginn liegt nach dem Ende dieser Überzahl (${esc(periodTitle(ph.p))} ${fmtGame(ph.to)}, im Video bei ${fmt(phEnd)}), z. B. nach der nächsten Strafe oder einem Tor. Clips und Szenen beginnen deshalb beim Pfiff. Setz den Beginn davor oder nimm die Schätzung.</p>`
+      : '';
   const id = e.event_id, nudge = d => `<button class="btn small ghost" data-act="ppnudge" data-d="${d}" data-id="${id}">${d > 0 ? '+' : '−'}${Math.abs(d)} s</button>`;
   return `<div class="pp-start">
     <div><strong>Beginn Überzahl ${esc(describeTeam(ph.team))} ${ph.strength[0]} gegen ${ph.strength[1]}</strong> bei ${fmt(s.v)}
       <span class="hint">${s.set ? 'gesetzt' : `geschätzt, ${Math.round(s.v - t)} s nach der Strafe`}</span></div>
+    ${placeHint}
     <div class="row">
       <button class="btn small" data-act="ppnow" data-id="${id}">Auf aktuelle Videozeit setzen</button>
       <button class="btn small ghost" data-act="ppplay" data-id="${id}">Ab hier abspielen</button>
@@ -250,6 +258,7 @@ export function renderStrip() {
     const raw = videoTimeAt(ph.p, ph.from), b = videoTimeAt(ph.p, ph.to);
     if (raw == null || b == null || b <= raw) continue;
     const a = phaseStart(ph, raw, b, delay);
+    if (a >= b) continue;
     html += `<div class="pp-band ${ph.team}" style="left:${pct(a)}%;width:${pct(b) - pct(a)}%" title="Überzahl ${esc(describeTeam(ph.team))} ${ph.strength[0]} gegen ${ph.strength[1]}"></div>`;
   }
   for (const [p, list] of Object.entries(state.anchors)) {

@@ -79,3 +79,34 @@ test('Strafe am Drittelende: Phase beginnt mit dem nächsten Abschnitt, dort nic
   const ph = phaseAfterBreak(e);
   assert.deepEqual([ph.team, ph.p, ph.from], ['home', 2, 0]);
 });
+
+test('Gesetzter Beginn nach dem Drittelende: keine Szene im alten Drittel, Überzahl ab dem gesetzten Beginn', async () => {
+  const { ppGaps, ppStartPlacement } = await import('../web/js/ppstart.js');
+  const { buildChapters } = await import('../web/js/chapters.js');
+  synced({ chapterPowerplay: true });
+  const [first] = pens(); // Strafe bei 18:45 im 1. Drittel, Phase läuft ins 2. Drittel
+  const before = buildClips().filter(c => c.kind === 'boxplay').length;
+  setPpStart(first, 3220); // erst nach der Pause gespielt
+  assert.equal(ppStartPlacement(first), 'nextPeriod');
+  const clips = buildClips().filter(c => c.kind === 'boxplay');
+  assert.equal(clips.length, before - 1);
+  assert.ok(!clips.some(c => c.start < 2600 && c.end > 2590 && c.end - c.start <= 2)); // keine 1-s-Szene am Drittelende
+  assert.ok(clips.some(c => c.start === 3220));
+  assert.deepEqual(ppGaps(), []); // zählt nicht für den Durchschnitt
+  assert.equal(ppDelayEstimate(), state.ppDelay);
+  const ch = buildChapters().text;
+  assert.match(ch, /^53:40 Überzahl/m); // Kapitel beim gesetzten Beginn im 2. Drittel
+});
+
+test('Gesetzter Beginn nach dem Ende der Phase: Pfiff gilt, Warnung, nicht im Durchschnitt', async () => {
+  const { ppGaps, ppStartPlacement, phaseEndOf } = await import('../web/js/ppstart.js');
+  const { periodLength } = await import('../web/js/game.js');
+  synced({ ppDelay: 0 });
+  const raw = box();
+  const e = pens().find(x => { const ph = phaseOfPenalty(x); return ph && ph.to < periodLength(ph.p); });
+  assert.ok(e);
+  setPpStart(e, phaseEndOf(e) + 10);
+  assert.equal(ppStartPlacement(e), 'afterEnd');
+  assert.deepEqual(ppGaps(), []);
+  assert.deepEqual(box(), raw); // beim Pfiff wie ohne Abstand, keine 1-s-Szene
+});

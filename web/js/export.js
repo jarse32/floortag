@@ -72,6 +72,7 @@ export function buildClips() {
     const raw = videoTimeAt(ph.p, ph.from), end = videoTimeAt(ph.p, ph.to);
     if (raw == null || end == null || end <= raw || end < 0) continue;
     const start = phaseStart(ph, raw, end, delay);
+    if (start >= end) continue; // erst im nächsten Abschnitt gespielt
     const opp = ph.team === 'home' ? 'guest' : 'home';
     const common = [['Abschnitt', periodTitle(ph.p)], ['Spielzeit', `${fmtGame(ph.from)}–${fmtGame(ph.to)}`]];
     if (ph.emptyNet.length) common.push(['Torhüter raus', ph.emptyNet.map(teamShort).join(', ')]);

@@ -82,8 +82,10 @@ function powerplayItems() {
     if (onlyEmptyNet) continue;
     const raw = videoTimeAt(ph.p, ph.from), end = videoTimeAt(ph.p, ph.to);
     if (raw == null || end == null || end <= raw || end < 0) continue;
+    const t = phaseStart(ph, raw, end, delay);
+    if (t >= end) { prev = null; continue; } // erst nach der Drittelpause gespielt: Kapitel bei der Fortsetzung
     const extra = ph.emptyNet.includes(ph.team) ? 'ohne Torhüter' : '';
-    items.push({ t: phaseStart(ph, raw, end, delay), label: join([`Überzahl ${teamShort(ph.team)}`, `${ph.strength[0]}:${ph.strength[1]}`, extra]) });
+    items.push({ t, label: join([`Überzahl ${teamShort(ph.team)}`, `${ph.strength[0]}:${ph.strength[1]}`, extra]) });
   }
   return items;
 }

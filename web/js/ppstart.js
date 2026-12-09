@@ -4,17 +4,49 @@
 // Strafe + Durchschnitt der bereits gesetzten Abstände in diesem Video, ohne gesetzte Abstände die Einstellung (state.ppDelay).
 import { state } from './state.js';
 import { events, gameSec, periodLength } from './game.js';
-import { timeOf } from './sync.js';
+import { timeOf, videoTimeAt } from './sync.js';
 import { powerPlayPhases } from './phases.js';
 
-// Gesetzte Abstände zwischen Pfiff und Spielbeginn in diesem Video (Sekunden)
+// Gesetzte Abstände zwischen Pfiff und Spielbeginn in diesem Video (Sekunden).
+// Nur Abstände, deren Beginn vor dem Ende der eigenen Phase liegt: Ein Beginn nach der Drittelpause
+// (Strafe kurz vor Drittelende) oder nach einer folgenden Strafe ist kein typischer Abstand und würde
+// den Durchschnitt für alle anderen Strafen verzerren.
 export function ppGaps() {
-  const gaps = [];
+  const gaps = [], phases = powerPlayPhases();
   for (const e of events()) {
     const set = state.ppStart[e.event_id], t = timeOf(e);
-    if (set != null && t != null && set >= t) gaps.push(set - t);
+    if (set == null || t == null || set < t) continue;
+    const end = phaseEndOf(e, phases);
+    if (end != null && set < end) gaps.push(set - t);
   }
   return gaps;
+}
+
+// Videozeit, zu der die mit dieser Strafe beginnende Phase endet (null ohne Phase oder Zeit)
+export function phaseEndOf(e, phases = powerPlayPhases()) {
+  const ph = phaseOfPenalty(e, phases);
+  return ph ? videoTimeAt(ph.p, ph.to) : null;
+}
+
+// Wie liegt ein gesetzter Beginn zur Phase? 'ok', 'nextPeriod' (nach dem Drittelende: die Überzahl
+// beginnt erst im nächsten Abschnitt) oder 'afterEnd' (nach dem Ende der Phase, z. B. nach der nächsten Strafe)
+export function ppStartPlacement(e, phases = powerPlayPhases()) {
+  const set = state.ppStart[e.event_id], ph = phaseOfPenalty(e, phases);
+  if (set == null || !ph) return 'ok';
+  const end = videoTimeAt(ph.p, ph.to);
+  if (end == null || set < end) return 'ok';
+  return ph.to >= periodLength(ph.p) ? 'nextPeriod' : 'afterEnd';
+}
+
+// Gesetzter Beginn einer Strafe aus dem vorigen Abschnitt, der erst nach dessen Ende liegt
+// (Strafe kurz vor Drittelende, gespielt wird erst nach der Pause). Gilt für die Fortsetzung der Phase bei 0:00.
+function carriedStart(ph) {
+  if (ph.from !== 0 || ph.p < 2) return null;
+  const prev = ph.p - 1, prevEnd = videoTimeAt(prev, periodLength(prev));
+  if (prevEnd == null) return null;
+  const sets = events().filter(e => e.event_type === 'penalty' && Math.floor(e.period) === prev)
+    .map(e => state.ppStart[e.event_id]).filter(v => v != null && v > prevEnd);
+  return sets.length ? Math.max(...sets) : null;
 }
 // Geschätzter Abstand zwischen Pfiff und Spielbeginn in Sekunden
 export function ppDelayEstimate() {
@@ -51,13 +83,23 @@ export function ppStartOf(e, delay = ppDelayEstimate()) {
 }
 
 // Videozeit, ab der eine Phase im Clip beginnt; raw = Beginn laut Interpolation (Pfiff), end = Ende der Phase
+// Liefert end, wenn die Phase in diesem Abschnitt gar nicht gespielt wird (Beginn erst nach der Drittelpause).
 export function phaseStart(ph, raw, end, delay = ppDelayEstimate()) {
   const pens = penaltiesAt(ph.p, ph.from);
-  if (!pens.length) return raw; // Teil nach der Drittelpause oder nach Ablauf einer Strafe
+  if (!pens.length) {
+    // Teil nach der Drittelpause oder nach Ablauf einer Strafe; nach der Pause ggf. der gesetzte Beginn
+    const c = carriedStart(ph);
+    return c != null && c > raw && c < end ? c : raw;
+  }
   const e = pens.find(x => state.ppStart[x.event_id] != null) || pens[0];
   const s = ppStartOf(e, delay);
   if (!s) return raw;
-  if (s.set) return Math.min(Math.max(s.v, raw), end - 1);
+  if (s.set) {
+    if (s.v < end) return Math.max(s.v, raw);
+    // Beginn nach dem Ende der Phase: nach dem Drittelende gehört er in den nächsten Abschnitt,
+    // sonst ist er unplausibel (Hinweis in der Strafen-Zeile) und es gilt der Pfiff
+    return ph.to >= periodLength(ph.p) ? end : raw;
+  }
   return s.v < end - 3 ? Math.max(s.v, raw) : raw; // Phase kürzer als der Abstand: beim Pfiff lassen
 }
 
