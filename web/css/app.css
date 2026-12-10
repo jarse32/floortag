@@ -855,3 +855,9 @@ main.terms-page h2 { margin-top: 1.4rem; }
 .ov-share-part h3 { margin: 0 0 .3rem; font: 700 1rem var(--display); }
 .ov-share-part .note { font-size: .85rem; }
 .ov-actions [aria-expanded="true"] { background: var(--pine); color: var(--bg); border-color: var(--pine); }
+
+/* Veröffentlichte Syncs dem Account zuordnen (Übersicht) */
+.ov-claim { margin: .4rem 0 .8rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ov-claim .note { margin: .2rem 0; }
+.ov-claim-list summary { cursor: pointer; font-size: .88rem; }
+.ov-claim-list ul { margin: .3rem 0 .4rem 1.2rem; padding: 0; font-size: .88rem; }

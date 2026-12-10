@@ -56,3 +56,20 @@ test('Bearbeitungsschlüssel: 32 Zeichen aus 0–9 und a–f', () => {
   assert.equal(tokenValid('0123456789ABCDEF0123456789abcdef'), false);
   assert.equal(tokenValid('zu kurz'), false);
 });
+
+test('Zuordnen: nur Syncs ohne Eigentümer, Team-Syncs und fremde bleiben', async () => {
+  const { claimPlan } = await import('../web/js/publish.js');
+  const p = claimPlan([
+    { video: 'frei_______', access: { can_assign: true, owner: null } },
+    { video: 'meins______', access: { can_assign: true, owner: { type: 'user', mine: true } } },
+    { video: 'fremd______', access: { can_assign: true, owner: { type: 'user', mine: false } } },
+    { video: 'team_______', access: { can_assign: true, owner: { type: 'team', id: 3, name: 'Herren 1' } } },
+    { video: 'weg________', access: null },
+    { video: 'ohnerecht__', access: { can_assign: false } }
+  ]);
+  assert.deepEqual(p.claim, ['frei_______']);
+  assert.deepEqual(p.mine, ['meins______']);
+  assert.deepEqual(p.other, ['fremd______']);
+  assert.deepEqual(p.team, [{ video: 'team_______', name: 'Herren 1' }]);
+  assert.deepEqual(p.gone, ['weg________', 'ohnerecht__']);
+});

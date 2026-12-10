@@ -6,7 +6,7 @@ import { prepareGame } from './game.js';
 import { restore, saveMeta, metaKey } from './storage.js';
 import { STAGES } from './progress.js';
 import { esc, ago } from './format.js';
-import { fetchIndex, getToken } from './publish.js';
+import { fetchIndex, getToken, tokenVideos, claimPlan, fetchAccess, assignSync } from './publish.js';
 import { gameUrl } from './scenelink.js';
 import { loadVocabulary } from './vocab.js';
 import { setVocabulary, getVocabulary, setAnswer, setRaw, clearDescription, label as vlabel, PROFILES } from './goaldesc.js';
@@ -87,6 +87,57 @@ async function syncWithAccount() {
   el.hidden = false;
   el.textContent = `Mit deinem Account abgeglichen${parts.length ? `: ${parts.join(', ')}` : ''}.${r.errors ? ` ${r.errors} ${r.errors === 1 ? 'Spiel ließ' : 'Spiele ließen'} sich gerade nicht abgleichen.` : ''}`;
   return r.changedLocal > 0 || r.deletedLocal > 0;
+}
+
+// ===== Veröffentlichte Syncs dem Account zuordnen =====
+// Für alle Videos mit Bearbeitungsschlüssel in diesem Browser fragt die Seite den Eigentümer ab (action: access).
+// Angeboten werden nur Syncs ohne Eigentümer (claimPlan); Team-Syncs und fremde bleiben unangetastet.
+const claim = { plan: null, names: new Map(), busy: false, done: null };
+async function loadClaim() {
+  const videos = tokenVideos();
+  if (!cloudOn || !videos.length) return;
+  const list = [];
+  for (const video of videos) {
+    let access = null;
+    try { access = await fetchAccess(video); } catch (e) { /* zählt als nicht erreichbar */ }
+    list.push({ video, access });
+  }
+  try {
+    for (const [video, e] of Object.entries(await fetchIndex() || {})) {
+      if (e.home && e.guest) claim.names.set(video, `${e.home} – ${e.guest}${e.date ? ` (${shortDate(e.date)})` : ''}`);
+    }
+  } catch (e) { /* ohne Namen: Video-ID */ }
+  claim.plan = claimPlan(list);
+  renderClaim();
+}
+function renderClaim() {
+  const el = $('#claimSyncs'), p = claim.plan;
+  if (!p || (!p.claim.length && !claim.done)) { el.hidden = true; return; }
+  el.hidden = false;
+  const name = v => esc(claim.names.get(v) || `Video ${v}`);
+  const n = p.claim.length;
+  const rest = [];
+  if (p.team.length) rest.push(`${p.team.length} ${p.team.length === 1 ? 'gehört' : 'gehören'} einem Team (${[...new Set(p.team.map(t => `„${esc(t.name)}“`))].join(', ')}) und ${p.team.length === 1 ? 'bleibt' : 'bleiben'} dort`);
+  if (p.other.length) rest.push(`${p.other.length} ${p.other.length === 1 ? 'gehört' : 'gehören'} einem anderen Account; das änderst du bei Bedarf im Spiel unter „Veröffentlichen“`);
+  el.innerHTML = `${claim.done ? `<p class="note ts-on">${esc(claim.done)}</p>` : ''}
+    ${n ? `<p class="note">In diesem Browser liegen Bearbeitungsschlüssel für ${n === 1 ? 'einen veröffentlichten Sync, der' : `${n} veröffentlichte Syncs, die`} noch niemandem ${n === 1 ? 'gehört' : 'gehören'}. Ordnest du ${n === 1 ? 'ihn' : 'sie'} deinem Account zu, bearbeitest du ${n === 1 ? 'ihn' : 'sie'} auf jedem Gerät, auf dem du angemeldet bist, auch ohne Schlüssel. Der Schlüssel bleibt gültig.</p>
+      <details class="ov-claim-list"><summary>Welche Syncs?</summary><ul>${p.claim.map(v => `<li>${name(v)}</li>`).join('')}</ul></details>
+      <div class="actions"><button class="btn small" data-claim ${claim.busy ? 'disabled' : ''}>${n === 1 ? 'Sync meinem Account zuordnen' : `Alle ${n} Syncs meinem Account zuordnen`}</button></div>` : ''}
+    ${rest.length ? `<p class="note">Außerdem: ${rest.join('; ')}.</p>` : ''}`;
+}
+async function runClaim() {
+  const p = claim.plan;
+  if (!p || !p.claim.length || claim.busy) return;
+  claim.busy = true; renderClaim();
+  let ok = 0; const failed = [];
+  for (const video of p.claim) {
+    try { await assignSync(video, 'me'); ok++; } catch (e) { failed.push(video); }
+  }
+  claim.busy = false;
+  claim.done = `${ok === 1 ? 'Ein Sync gehört' : `${ok} Syncs gehören`} jetzt deinem Account.${failed.length ? ` ${failed.length} ${failed.length === 1 ? 'ließ' : 'ließen'} sich gerade nicht zuordnen; versuch es später noch einmal.` : ''}`;
+  p.mine.push(...p.claim.filter(v => !failed.includes(v)));
+  p.claim = failed;
+  renderClaim();
 }
 
 // ===== Sicherung aller Stände (Logik in backup.js) =====
@@ -683,7 +734,8 @@ async function init() {
     if (await fillMissingMeta(games)) { games = storedGames(); renderMine(games); renderLeagueButtons(games); }
   }
   if (wantGoals) loadGoalsOnce(games);
-  if (cloudOn) { await loadShares(); renderMine(games); }
+  if (cloudOn) { await loadShares(); renderMine(games); loadClaim(); }
+  $('#claimSyncs').addEventListener('click', e => { if (e.target.closest('[data-claim]')) runClaim(); });
 
   document.querySelectorAll('[data-otab]').forEach(b => b.addEventListener('click', () => {
     setTab(b.dataset.otab);

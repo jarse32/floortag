@@ -37,6 +37,32 @@ export function setToken(video, token) {
   try { localStorage.setItem(keyFor(video), JSON.stringify({ token })); } catch (e) { /* ohne Speicher nur für diese Sitzung */ }
 }
 export const tokenValid = t => /^[0-9a-f]{32}$/.test(String(t || '').trim());
+// Alle Videos, für die dieser Browser einen Bearbeitungsschlüssel hat
+export function tokenVideos() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const m = (localStorage.key(i) || '').match(/^floortag-publish:(.+)$/);
+      if (m && getToken(m[1])) out.push(m[1]);
+    }
+  } catch (e) { /* ohne Speicher keine Schlüssel */ }
+  return out.sort();
+}
+
+// Welche Syncs mit Schlüssel lassen sich dem eigenen Account zuordnen? Aus den Antworten von action: access.
+// Übernommen werden nur Syncs ohne Eigentümer; die eines Teams oder eines anderen Accounts bleiben, wo sie sind.
+// list: [{ video, access }] (access null = Sync gibt es nicht mehr bzw. Fehler)
+export function claimPlan(list) {
+  const plan = { claim: [], mine: [], team: [], other: [], gone: [] };
+  for (const { video, access } of list) {
+    if (!access || !access.can_assign) plan.gone.push(video);
+    else if (!access.owner) plan.claim.push(video);
+    else if (access.owner.type === 'team') plan.team.push({ video, name: access.owner.name });
+    else if (access.owner.mine) plan.mine.push(video);
+    else plan.other.push(video);
+  }
+  return plan;
+}
 
 // ===== Server =====
 async function request(url, options) {
