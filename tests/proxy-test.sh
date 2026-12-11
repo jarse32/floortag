@@ -51,6 +51,14 @@ grep -q '"id": *58668' "$TMP/body" && echo "ok    Antwort enthält das Spiel" ||
 grep -qi 'test-key' "$TMP/body" "$TMP/h" && { echo "FEHLER Key taucht in der Antwort auf"; FAILS=$((FAILS+1)); } || echo "ok    Key taucht nicht in der Antwort auf"
 grep -qi '^access-control-allow-origin' "$TMP/h" && { echo "FEHLER CORS-Header gesetzt"; FAILS=$((FAILS+1)); } || echo "ok    Kein CORS-Header"
 
+check "Highlights: erster Abruf"    200 MISS "/api/game.php?id=58845&highlights=1"
+grep -q '"video_id":"jstvUBMlqoY"' "$TMP/body" && grep -q '"start":843' "$TMP/body" && echo "ok    Highlights: Torszene mit Video-ID" || { echo "FEHLER Highlights: $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+grep -q 'Spieler\|"mark"' "$TMP/body" && { echo "FEHLER Highlights enthalten Namen oder andere Szenen"; FAILS=$((FAILS+1)); } || echo "ok    Highlights ohne Namen und ohne andere Szenen"
+check "Highlights: aus dem Cache"   200 HIT "/api/game.php?id=58845&highlights=1"
+check "Highlights: Spiel ohne Tablet" 200 MISS "/api/game.php?id=58668&highlights=1"
+grep -q '"scenes":\[\]' "$TMP/body" && echo "ok    Highlights: ohne Tablet keine Szenen" || { echo "FEHLER Highlights ohne Tablet: $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+check "Highlights: ungültige ID"    400 - "/api/game.php?id=x&highlights=1"
+
 check "Ungültige ID"              400 - "/api/game.php?id=abc"
 check "ID fehlt"                  400 - "/api/game.php"
 check "Pfad-Trick wird abgewiesen" 400 - "/api/game.php?id=1/../../leagues"

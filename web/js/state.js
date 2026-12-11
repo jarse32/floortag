@@ -56,5 +56,7 @@ export const ui = {
   sideTab: 'events',   // Reiter der rechten Spalte: events | tags | stats
   statScope: 'all',    // Statistik: 'all' oder Abschnittsnummer
   anchorForm: null,    // { p, v } offenes Formular „Freien Anker setzen“
+  highlights: null,    // Torszenen aus dem Saisonmanager (Tablet-Modus) zum geladenen Spiel, siehe highlights.js
+  hlHidden: false,     // Hinweis auf die Torszenen für dieses Video ausgeblendet (nicht gespeichert)
   shotPrivacy: 'names' // Spieler im Schuss-Export: names | pseudonym | none
 };

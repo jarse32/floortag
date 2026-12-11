@@ -24,7 +24,7 @@ php -S localhost:8000 -t web   # im Repo-Wurzelverzeichnis
 # dann http://localhost:8000/?spiel=58668
 ```
 
-Tests ohne Abhängigkeiten und ohne echten Key: `npm test` (Sync-Logik, freie Anker, Kapitel, Sync-Datei, Analyse-Export, Überzahlphasen, Tags, Zeichnen, Zusammenführen, Sicherung, Team-Link, Passkey-Kodierung, Sterne; `node --test`), `npm run test:proxy` und `npm run test:db` (Datenbankzugriff und Migrationen gegen SQLite). Änderungen unter `web/api/lib/` immer mit `npm run test:db` und `npm run test:proxy` prüfen. Änderungen an `sync.js`, `game.js` oder `chapters.js` immer mit `npm test` prüfen.
+Tests ohne Abhängigkeiten und ohne echten Key: `npm test` (Sync-Logik, freie Anker, Torszenen aus dem Saisonmanager, Kapitel, Sync-Datei, Analyse-Export, Überzahlphasen, Tags, Zeichnen, Zusammenführen, Sicherung, Team-Link, Passkey-Kodierung, Sterne; `node --test`), `npm run test:proxy` und `npm run test:db` (Datenbankzugriff und Migrationen gegen SQLite). Änderungen unter `web/api/lib/` immer mit `npm run test:db` und `npm run test:proxy` prüfen. Änderungen an `sync.js`, `game.js` oder `chapters.js` immer mit `npm test` prüfen.
 
 Testfall: Spiel 58668 (2. FBL Herren Nord/West, Baltic Storms – TV Eiche Horn Bremen, 5:4), Video `lfIFpRsE55I`. Die JSON liegt anonymisiert in `fixtures/spiel_58668.json`: Spieler heißen „Spieler Heim 7“ bzw. „Spieler Gast 12“ (Vorname „Spieler“, Nachname nach Team und Rückennummer), fortlaufende Fantasie-IDs ab 1001, Trainer und Schiedsrichter ebenfalls Platzhalter; Rückennummern, `youth`/`goalkeeper`/`captain` und Ereignisse sind echt.
 
@@ -190,6 +190,13 @@ Pro Video gibt es eine Zuordnung Spielzeit → Videozeit, getrennt nach Abschnit
 - **Grenzen:** Ein Ereignis darf nicht vor dem vorherigen oder nach dem nächsten Anker liegen. Ereignisse mit gleicher Spielzeit (z. B. Tor und Auszeit bei 18:55) dürfen auf derselben Videozeit liegen.
 - Penaltyschießen hat keine Spielzeit; dort wird pro Versuch mit 30 Sekunden Abstand geschätzt.
 - **Falsche Spielzeit im Saisonmanager** (z. B. Tor zu früh eingetragen, Spiel 58665): Liegt die gewünschte Stelle mehr als 1 s außerhalb der Grenzen, setzt `place()` an den Rand und meldet die Stelle; die Ereigniszeile bietet „Spielzeit korrigieren und dort setzen“ an (vorausgefüllt mit `gameTimeFor`). Korrekturen liegen in `state.gsFix` (Sync-Ebene: gespeichert, im Teilen-Link, in der Sync-Datei als `game_time_fixes`, veröffentlicht über `sync.php`). Alle Rechnungen nutzen `gameSec(e)` aus `game.js` statt `state.gs`; die Liste zeigt korrigierte Zeiten mit *, die Saisonmanager-Zeit bleibt sichtbar und lässt sich wiederherstellen. Spielstände (`home_goals`/`guest_goals`) bleiben wie im Saisonmanager.
+
+### Torszenen aus dem Saisonmanager (seit 11.12.2026)
+
+- Spiele im Tablet-Modus (`tablet_capture`) haben in `games/{id}/highlights.json` je Tor eine Szene in Videosekunden (Hintergrund siehe `docs/live-tagging.md`). Proxy: `api/game.php?id=…&highlights=1` (nur Torszenen mit `event_id`, Abschnitt, Start, Ende; ohne Namen; Cache 6 Stunden, 404 = keine Szenen, gemeinsames Abrufbudget). Abgefragt nur bei `tablet_capture: true` und nie in der geteilten Ansicht.
+- Logik ohne DOM in `web/js/highlights.js` (Tests `tests/highlights.test.js`): Antippen = Szenenbeginn + 12 s (kalibriert) bzw. 15 s, Tor = Antippen − `TAP_LAG` (4 s, geschätzt) + Versatz. Der Versatz kommt aus den schon gesetzten Toren mit Szene (Median), sonst kalibriert 0, unkalibriert `STREAM_LAG` (20 s, Bild läuft der Halle 10–30 s hinterher). Nur wenn `video_id` zum geladenen Video passt und der Abschnitt stimmt.
+- Oberfläche (Sync und Analyse): Hinweis über der Ereignisliste mit Herkunft des Versatzes, „Alle n Tore setzen“ (der Reihe nach über `place`, was außerhalb der Reihenfolge läge, bleibt offen; „Rückgängig“ in der Meldung) und „Ausblenden“ (nur bis zum Videowechsel). In der Zeile eines offenen Tores „Saisonmanager-Szene“ mit „Ansehen“ (5 s vorher) und „Dort setzen“. Nie automatisch übernommen. `TAP_LAG` und `STREAM_LAG` sind Schätzungen, an echten Spielen nachmessen.
+- Getestet im eingebauten Browser mit Spiel 58845 (1. FBL, kalibriert, 18 Torszenen): alle setzen, Rückgängig, einzelnes Tor setzen und verschieben (Versatz +10 s für die übrigen).
 
 ### Streamlücken und freie Anker
 

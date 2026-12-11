@@ -8,6 +8,15 @@ header('Content-Type: application/json');
 if (($_SERVER['HTTP_X_API_KEY'] ?? '') !== 'test-key') { http_response_code(401); echo '{"message":"Unauthorized"}'; exit; }
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($path === '/games/58845/highlights.json') {
+    // Aufbau wie beim echten Saisonmanager, mit Namen und anderen Szenen, die der Proxy weglassen soll
+    echo json_encode(['video_id' => 'jstvUBMlqoY', 'calibrated' => true, 'scenes' => [
+        ['kind' => 'goal', 'event_id' => 1, 'start' => 843, 'end' => 863, 'team' => 'home', 'period' => 1, 'game_time' => '0:48',
+         'scorer' => ['trikot_number' => 17, 'name' => 'Spieler Heim 17'], 'assist' => ['trikot_number' => 71, 'name' => 'Spieler Heim 71']],
+        ['kind' => 'mark', 'event_id' => null, 'start' => 900, 'end' => 920, 'team' => 'guest', 'period' => 1, 'game_time' => ''],
+    ]]);
+    exit;
+}
 if ($path === '/games/58668.json') { readfile(__DIR__ . '/../fixtures/spiel_58668.json'); exit; }
 if ($path === '/games/77.json') {
     // laufendes Spiel: kurzer Cache

@@ -9,7 +9,7 @@ import { CATALOG, normalizePanel, togglePanelKey, codeOf, addTag, findTag, updat
 import { buildClips, toSportscodeXml, toCsv, toEdl } from './export.js';
 import * as yt from './player.js';
 import { hasConsent, giveConsent, revokeConsent, isRemembered } from './consent.js';
-import { $, renderAll, renderMatchline, renderStrip, updateClock, showPlayerMessage } from './render.js';
+import { $, hlSuggestions, renderAll, renderMatchline, renderStrip, updateClock, showPlayerMessage } from './render.js';
 import { statsAsTsv } from './stats.js';
 import { teamForHalf, attacksRight, dirPeriodAt, flipDirection, retargetShot, isShot, exportShots, toShotCsv, toShotJson, shotForGoal, createGoalShots } from './shots.js';
 import { fieldToShot, shotToField, clampField, FIELD } from './shotgeo.js';
@@ -29,6 +29,7 @@ import { ppStartOf, setPpStart } from './ppstart.js';
 import { installShortcuts, gameShortcuts } from './shortcuts.js';
 import { loadVocabulary } from './vocab.js';
 import { installTooltips } from './tooltip.js';
+import { fetchHighlights } from './highlights.js';
 installTooltips();
 import { setVocabulary, setAnswer, setRaw, clearDescription, PROFILES, nextOpenGoal, getVocabulary } from './goaldesc.js';
 
@@ -198,6 +199,7 @@ async function setVideo(id) {
   state.videoId = id;
   let hadLocal = restoreState();
   ui.published = null; ui.publishOffer = false; ui.pubVersions = null; ui.proposals = null; ui.pubAccess = null;
+  ui.highlights = null; ui.hlHidden = false;
   renderAll();
   showVideo(id);
   // Angemeldet: erst den Stand vom Account einmischen, dann Ligalängen und veröffentlichten Sync prüfen,
@@ -208,6 +210,32 @@ async function setVideo(id) {
   if (state.videoId !== id) return;
   checkLeague(hadLocal);
   checkPublished(id, hadLocal);
+  checkHighlights(id);
+}
+// Torszenen aus dem Saisonmanager (nur Spiele im Tablet-Modus) als Vorschlag für die Tore
+async function checkHighlights(id) {
+  if (ui.shared || state.sharedView) return;
+  const game = state.game;
+  let hl = null;
+  try { hl = await fetchHighlights(game); } catch (e) { return; } // ohne Szenen wie bisher
+  if (!hl || state.game !== game || state.videoId !== id) return;
+  ui.highlights = hl;
+  renderAll();
+}
+// Alle vorgeschlagenen Tore setzen, der Reihe nach; was nicht in die Reihenfolge passt, bleibt offen
+function applyHighlights() {
+  const sg = hlSuggestions();
+  if (!sg || !sg.items.length) return;
+  const before = { placed: { ...state.placed }, edited: state.syncSource ? state.syncSource.edited : null };
+  const byId = new Map(sg.items.map(i => [i.id, i.v]));
+  let set = 0, skipped = 0;
+  for (const ev of events().filter(e => byId.has(e.event_id))) {
+    if (place(ev, byId.get(ev.event_id)) != null) { delete state.placed[ev.event_id]; skipped++; } else set++;
+  }
+  ui.outOfOrder = null;
+  commit();
+  showToast(`${set === 1 ? 'Ein Tor' : `${set} Tore`} aus dem Saisonmanager gesetzt` + (skipped ? `, ${skipped} passten nicht zwischen die schon gesetzten Stellen und bleiben offen.` : '.'),
+    ['Rückgängig', () => { state.placed = before.placed; if (state.syncSource && before.edited != null) state.syncSource.edited = before.edited; save(); renderAll(); }]);
 }
 // Gibt zurück, ob es danach einen eigenen Stand gibt (undefined: nichts geändert oder nicht angemeldet)
 async function pullFromAccount(id, hadBefore) {
@@ -597,6 +625,8 @@ function placeEvent(ev, v) {
 function handleEventAction(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (!['select', 'placeback', 'goback', 'link'].includes(b.dataset.act)) ui.jumpFrom = null;
+  if (b.dataset.act === 'hlapply') { applyHighlights(); return; }
+  if (b.dataset.act === 'hlhide') { ui.hlHidden = true; renderAll(); return; }
   const ev = findEvent(b.dataset.id); if (!ev) return;
   const t = timeOf(ev);
   switch (b.dataset.act) {
@@ -621,6 +651,8 @@ function handleEventAction(e) {
     }
     case 'goback': if (ui.jumpFrom != null) { yt.seek(ui.jumpFrom); ui.jumpFrom = null; renderAll(); } break;
     case 'setnow': placeEvent(ev, yt.now()); break;
+    case 'hlseek': yt.seek(Math.max(0, Number(b.dataset.t) - 5)); renderAll(); break;
+    case 'hlplace': placeEvent(ev, Number(b.dataset.t)); break;
     case 'fixtime': {
       const o = ui.outOfOrder, input = document.querySelector(`[data-fix-input="${ev.event_id}"]`);
       if (!o || o.id !== ev.event_id) break;

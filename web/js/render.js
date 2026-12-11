@@ -19,6 +19,7 @@ import { homeAttacksRight, attacksRight, dirPeriodAt, shotRecords, shotBuckets, 
 import { shotToField, shotMetrics, DISTANCE_BINS, ANGLE_BINS, binLabel } from './shotgeo.js';
 import { rinkSvg, shotMark, shotLegend } from './shotview.js';
 import { situationAtVideo } from './stats.js';
+import { goalSuggestions, offsetText } from './highlights.js';
 
 export const $ = s => document.querySelector(s);
 
@@ -124,6 +125,27 @@ function anchorRows(p) {
   return rows + `<button class="addanchor" data-act="openanchor" data-p="${p}">Freien Anker setzen</button>`;
 }
 
+// Vorschläge aus den Torszenen des Saisonmanagers (nur Sync und Analyse, nie in der geteilten Ansicht)
+export function hlSuggestions() {
+  if (!ui.highlights || ui.mode === 'view' || state.sharedView || !state.game) return null;
+  return goalSuggestions({ hl: ui.highlights, videoId: state.videoId, goals: events().filter(e => e.event_type === 'goal'), placed: state.placed, missing: state.missing });
+}
+function hlOffer(sg) {
+  const n = sg && !ui.hlHidden ? sg.items.length : 0;
+  if (!n) return '';
+  return `<li class="events-notice hl-offer"><strong>Torszenen aus dem Saisonmanager</strong>
+    <p>Für ${n === 1 ? 'ein Tor' : `${n} Tore`} ohne gesetzte Stelle kennt der Saisonmanager die Szene aus der Tablet-Erfassung (${esc(offsetText(sg))}). Prüf die Stellen danach kurz, besonders ohne Kalibrierung.</p>
+    <div class="row"><button class="btn small" data-act="hlapply">${n === 1 ? 'Tor setzen' : `Alle ${n} Tore setzen`}</button>
+    <button class="btn small quiet" data-act="hlhide">Ausblenden</button></div></li>`;
+}
+function hlRow(e, sg) {
+  const it = sg && sg.items.find(i => i.id === e.event_id);
+  if (!it) return '';
+  return `<div class="row hl-row"><span class="hint">Saisonmanager-Szene: ${fmt(it.v)}</span>
+    <button class="btn small ghost" data-act="hlseek" data-id="${e.event_id}" data-t="${it.v}">Ansehen</button>
+    <button class="btn small ghost" data-act="hlplace" data-id="${e.event_id}" data-t="${it.v}">Dort setzen</button></div>`;
+}
+
 function renderEvents() {
   const evs = events(), situations = goalSituations();
   const placedCount = evs.filter(e => state.placed[e.event_id] != null).length;
@@ -134,7 +156,8 @@ function renderEvents() {
   const notice = synced ? '' : `<li class="events-notice">${ui.mode === 'view'
     ? 'Auf diesem Gerät gibt es noch keinen Sync für dieses Video. Sync und Tags liegen nur im Browser, in dem sie gesetzt wurden. Öffne dort „Link teilen“ und schick dir den Link, dann sind Szenen und Tags hier verfügbar.'
     : 'Noch kein Sync für dieses Video. Spul zum Anpfiff des 1. Drittels und klick in der Drittelkarte bei „Anpfiff“ auf „Jetzt“. Danach springt ein Klick auf ein Ereignis zur geschätzten Szene.'}</li>`;
-  $('#events').innerHTML = notice + evs.map(e => {
+  const sg = hlSuggestions();
+  $('#events').innerHTML = notice + hlOffer(sg) + evs.map(e => {
     const d = describe(e), t = timeOf(e), isPlaced = state.placed[e.event_id] != null, isMissing = !!state.missing[e.event_id];
     const status = isMissing ? ['nicht im Video', 'st-missing'] : isPlaced ? ['gesetzt', 'st-placed'] : t != null ? ['geschätzt', 'st-est'] : ['offen', 'st-open'];
     const sel = e.event_id === ui.selectedId;
@@ -166,6 +189,7 @@ function renderEvents() {
           ${isPlaced ? `<button class="btn small quiet" data-act="unplace" data-id="${e.event_id}">Schätzung verwenden</button>` : ''}
           <button class="btn small quiet" data-act="missing" data-id="${e.event_id}">Nicht im Video</button>
         </div>
+        ${hlRow(e, sg)}
         ${t != null && max > min ? `<input type="range" data-id="${e.event_id}" min="${min}" max="${max}" step="0.5" value="${c}" aria-label="Videozeit feinjustieren">
         <span class="hint">Der Regler bleibt zwischen den benachbarten gesetzten Punkten.</span>` : '<span class="hint">Setze zuerst den Anpfiff des Abschnitts, dann wird die Position geschätzt.</span>'}
         ${ppHtml(e)}

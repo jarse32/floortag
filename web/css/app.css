@@ -346,6 +346,9 @@ dialog.help::backdrop { background: rgba(10, 20, 15, .55); }
 
 /* Hinweis in der Ereignisliste ohne Sync */
 .events-notice { list-style: none; padding: .7rem .8rem; background: var(--surface); border-left: 4px solid var(--estimate); border-bottom: 1px solid var(--line); font-size: .9rem; color: var(--ink); }
+/* Torszenen aus dem Saisonmanager als Vorschlag */
+.hl-offer p { margin: .3rem 0 .5rem; }
+.hl-offer .row, .hl-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 
 /* Links im Stil von Buttons */
 a.btn { text-decoration: none; display: inline-block; }
