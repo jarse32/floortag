@@ -35,7 +35,7 @@ Tests (ohne Abhängigkeiten, brauchen keinen echten Key):
 ```bash
 npm test             # Sync-Logik und Kapitelmarken (node --test)
 npm run test:proxy   # Proxy gegen einen gefälschten Saisonmanager
-npm run test:db      # Datenbank, Migrationen, Syncs, Accounts, Teams, Zuordnung von Syncs, Stände am Account, Freigaben für Teams, Mailformat (SQLite, braucht PHP mit pdo_sqlite)
+npm run test:db      # Datenbank, Migrationen, Syncs, Accounts, Passkeys, Teams, Zuordnung von Syncs, Stände am Account, Freigaben für Teams, Mailformat (SQLite, braucht PHP mit pdo_sqlite)
 ```
 
 ## Aufbau

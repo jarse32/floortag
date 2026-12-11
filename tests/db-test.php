@@ -14,6 +14,7 @@ require __DIR__ . '/../web/api/lib/states.php';
 require __DIR__ . '/../web/api/lib/playlists.php';
 require __DIR__ . '/../web/api/lib/community.php';
 require __DIR__ . '/../web/api/lib/mail.php';
+require __DIR__ . '/../web/api/lib/passkeys.php';
 
 $fails = 0;
 function check(string $name, bool $ok, string $detail = ''): void {
@@ -22,6 +23,54 @@ function check(string $name, bool $ok, string $detail = ''): void {
     if (!$ok) $fails++;
 }
 function clear_env(): void { foreach (['FT_DB_DSN', 'FT_DB_HOST', 'FT_DB_NAME', 'FT_DB_USER', 'FT_DB_PASS'] as $k) putenv($k); }
+
+
+// ===== Nachgebauter Authenticator für die Passkey-Tests =====
+final class CborBytes { public function __construct(public string $b) {} }
+function cbor_head(int $major, int $n): string {
+    if ($n < 24) return chr(($major << 5) | $n);
+    if ($n < 256) return chr(($major << 5) | 24) . chr($n);
+    if ($n < 65536) return chr(($major << 5) | 25) . pack('n', $n);
+    return chr(($major << 5) | 26) . pack('N', $n);
+}
+function cbor_enc(mixed $v): string {
+    if ($v instanceof CborBytes) return cbor_head(2, strlen($v->b)) . $v->b;
+    if (is_int($v)) return $v >= 0 ? cbor_head(0, $v) : cbor_head(1, -1 - $v);
+    if (is_string($v)) return cbor_head(3, strlen($v)) . $v;
+    if (is_array($v)) { $o = cbor_head(5, count($v)); foreach ($v as $k => $x) $o .= cbor_enc($k) . cbor_enc($x); return $o; }
+    throw new Exception('cbor');
+}
+// Authenticator mit ES256 oder RS256; $flags Standard UP|UV|BE
+final class FakeAuthenticator {
+    public $key; public string $credId; public int $count = 0; public array $cose;
+    public function __construct(public string $alg = 'ES256', public string $rpId = 'tag.example', public string $origin = 'https://tag.example') {
+        $this->key = $alg === 'ES256' ? openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC])
+            : openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $d = openssl_pkey_get_details($this->key);
+        $this->cose = $alg === 'ES256'
+            ? [1 => 2, 3 => -7, -1 => 1, -2 => new CborBytes(str_pad($d['ec']['x'], 32, "\0", STR_PAD_LEFT)), -3 => new CborBytes(str_pad($d['ec']['y'], 32, "\0", STR_PAD_LEFT))]
+            : [1 => 3, 3 => -257, -1 => new CborBytes($d['rsa']['n']), -2 => new CborBytes($d['rsa']['e'])];
+        $this->credId = random_bytes(20);
+    }
+    private function cdj(string $type, string $challenge, ?string $origin = null): string {
+        return json_encode(['type' => $type, 'challenge' => $challenge, 'origin' => $origin ?? $this->origin, 'crossOrigin' => false]);
+    }
+    public function create(array $options, int $flags = 0x1d, ?string $origin = null): array {
+        $ad = hash('sha256', $this->rpId, true) . chr($flags | 0x40) . pack('N', $this->count)
+            . hex2bin('fbfc3007154e4ecc8c0b6e020557d7bd') . pack('n', strlen($this->credId)) . $this->credId . cbor_enc($this->cose);
+        $att = cbor_enc(['fmt' => 'none', 'attStmt' => [], 'authData' => new CborBytes($ad)]);
+        return ['id' => wa_b64u_encode($this->credId), 'type' => 'public-key', 'response' => [
+            'clientDataJSON' => wa_b64u_encode($this->cdj('webauthn.create', $options['challenge'], $origin)), 'attestationObject' => wa_b64u_encode($att)]];
+    }
+    public function get(array $options, string $handle, int $flags = 0x1d, ?string $rpId = null): array {
+        if ($this->count) $this->count++;
+        $ad = hash('sha256', $rpId ?? $this->rpId, true) . chr($flags) . pack('N', $this->count);
+        $cdj = $this->cdj('webauthn.get', $options['challenge']);
+        openssl_sign($ad . hash('sha256', $cdj, true), $sig, $this->key, OPENSSL_ALGO_SHA256);
+        return ['id' => wa_b64u_encode($this->credId), 'type' => 'public-key', 'response' => [
+            'clientDataJSON' => wa_b64u_encode($cdj), 'authenticatorData' => wa_b64u_encode($ad), 'signature' => wa_b64u_encode($sig), 'userHandle' => $handle]];
+    }
+}
 
 $testDsn = getenv('FT_DB_TEST_DSN') ?: '';
 $user = getenv('FT_DB_USER') ?: '';
@@ -446,6 +495,85 @@ try {
     check('Community: Account löschen nimmt seine Ebenen mit', (int) $db->query('SELECT COUNT(*) FROM community_layers')->fetchColumn() === 0
         && (int) $db->query('SELECT COUNT(*) FROM community_versions')->fetchColumn() === 0
         && (int) $db->query('SELECT COUNT(*) FROM community_playlists')->fetchColumn() === 0);
+
+    // ===== Passkeys (lib/webauthn.php, lib/passkeys.php) =====
+    [$cb] = wa_cbor_decode(cbor_enc(['a' => [1 => -7, -2 => new CborBytes("\x01\x02")], 'n' => 70000]));
+    check('CBOR: Maps, negative Zahlen, Bytes, große Zahlen', $cb['a'][1] === -7 && wa_bytes($cb['a'][-2]) === "\x01\x02" && $cb['n'] === 70000);
+    $paErr = function (callable $f): ?int { try { $f(); return null; } catch (FtPasskeyError $e) { return $e->status; } };
+    $rp = ['id' => 'tag.example', 'origin' => 'https://tag.example'];
+    check('RP-ID und Herkunft aus der Basisadresse', wa_rp_from_base('https://tag.floorballdashboard.app/') === ['id' => 'tag.floorballdashboard.app', 'origin' => 'https://tag.floorballdashboard.app']
+        && wa_rp_from_base('http://localhost:8002') === ['id' => 'localhost', 'origin' => 'http://localhost:8002']);
+    ft_login_request($db, 'pass@example.org', $send, 'x');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $pm);
+    $pu = ft_login_verify($db, $pm[1])['user'];
+    $opt = ft_passkey_register_options($db, $pu, $rp);
+    check('Passkey-Optionen: auffindbar, mit Verifizierung, ohne Attestation', $opt['authenticatorSelection']['residentKey'] === 'required'
+        && $opt['authenticatorSelection']['userVerification'] === 'required' && $opt['attestation'] === 'none' && $opt['rp']['id'] === 'tag.example'
+        && $opt['user']['name'] === 'pass@example.org' && $opt['user']['id'] !== (string) $pu['id'] && $opt['excludeCredentials'] === []);
+    $fa = new FakeAuthenticator();
+    $list = ft_passkey_register($db, $pu, $fa->create($opt), $opt['user']['id'], '', $rp);
+    check('Passkey hinzufügen (ES256), Name aus der AAGUID', count($list) === 1 && $list[0]['name'] === 'iCloud-Schlüsselbund' && $list[0]['synced'] && $list[0]['last_used'] === null);
+    check('Challenge der Registrierung nur einmal', $paErr(fn() => ft_passkey_register($db, $pu, $fa->create($opt), $opt['user']['id'], '', $rp)) === 400);
+    $opt2 = ft_passkey_register_options($db, $pu, $rp);
+    check('Zweiter Passkey: gleiche Kennung des Accounts, erster wird ausgeschlossen', $opt2['user']['id'] === $opt['user']['id']
+        && $opt2['excludeCredentials'][0]['id'] === wa_b64u_encode($fa->credId));
+    check('Gleichen Passkey nicht doppelt', $paErr(fn() => ft_passkey_register($db, $pu, $fa->create($opt2), $opt2['user']['id'], '', $rp)) === 409);
+    $opt3 = ft_passkey_register_options($db, $pu, $rp);
+    check('Falsche Herkunft bei der Registrierung abgelehnt', $paErr(fn() => ft_passkey_register($db, $pu, (new FakeAuthenticator())->create($opt3, 0x1d, 'https://boese.example'), $opt3['user']['id'], '', $rp)) === 400);
+    $opt4 = ft_passkey_register_options($db, $pu, $rp);
+    check('Ohne Verifizierung (Face ID/PIN) abgelehnt', $paErr(fn() => ft_passkey_register($db, $pu, (new FakeAuthenticator())->create($opt4, 0x01), $opt4['user']['id'], '', $rp)) === 400);
+    $rsa = new FakeAuthenticator('RS256');
+    $opt5 = ft_passkey_register_options($db, $pu, $rp);
+    $list = ft_passkey_register($db, $pu, $rsa->create($opt5), $opt5['user']['id'], '  Windows   Laptop ', $rp);
+    check('Passkey hinzufügen (RS256) mit eigenem Namen', count($list) === 2 && $list[1]['name'] === 'Windows Laptop');
+
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Anmelde-Optionen ohne Adresse', $lo['rpId'] === 'tag.example' && $lo['allowCredentials'] === [] && $lo['userVerification'] === 'required');
+    $lr = ft_passkey_login($db, $fa->get($lo, $opt['user']['id']), $rp);
+    check('Mit Passkey anmelden (Zähler 0 wie iCloud)', $lr['user']['email'] === 'pass@example.org' && ft_session_user($db, $lr['token'])['id'] === $pu['id']
+        && ft_passkey_list($db, $pu['id'])[0]['last_used'] !== null);
+    check('Anmelde-Challenge nur einmal', $paErr(fn() => ft_passkey_login($db, $fa->get($lo, $opt['user']['id']), $rp)) === 400);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Mit RS256-Passkey anmelden', ft_passkey_login($db, $rsa->get($lo, $opt['user']['id']), $rp)['user']['id'] === $pu['id']);
+    $lo = ft_passkey_login_options($db, $rp);
+    $bad = $fa->get($lo, $opt['user']['id']); $bad['response']['signature'] = wa_b64u_encode(str_repeat("\x30", 70));
+    check('Falsche Signatur abgelehnt', $paErr(fn() => ft_passkey_login($db, $bad, $rp)) === 401);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Passkey einer anderen Seite abgelehnt', $paErr(fn() => ft_passkey_login($db, $fa->get($lo, $opt['user']['id'], 0x1d, 'boese.example'), $rp)) === 401);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Unbekannter Passkey abgelehnt', $paErr(fn() => ft_passkey_login($db, (new FakeAuthenticator())->get($lo, $opt['user']['id']), $rp)) === 401);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Fremde Kennung des Accounts abgelehnt', $paErr(fn() => ft_passkey_login($db, $fa->get($lo, 'AAAAAAAAAAAAAAAAAAAAAA'), $rp)) === 401);
+    // Zählender Passkey (Sicherheitsschlüssel): Zähler muss wachsen
+    $hw = new FakeAuthenticator(); $hw->count = 5;
+    $opt6 = ft_passkey_register_options($db, $pu, $rp);
+    ft_passkey_register($db, $pu, $hw->create($opt6), $opt6['user']['id'], 'Schlüssel', $rp);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Zählender Passkey: wachsender Zähler gilt', ft_passkey_login($db, $hw->get($lo, $opt['user']['id']), $rp)['user']['id'] === $pu['id']);
+    $hw->count = 3; $lo = ft_passkey_login_options($db, $rp);
+    check('Zählender Passkey: zurückgesprungener Zähler abgelehnt', $paErr(fn() => ft_passkey_login($db, $hw->get($lo, $opt['user']['id']), $rp)) === 401);
+    $db->prepare('UPDATE passkey_challenges SET expires = ?')->execute([ft_iso(time() - 1)]);
+    $lo = ft_passkey_login_options($db, $rp);
+    $db->prepare('UPDATE passkey_challenges SET expires = ?')->execute([ft_iso(time() - 1)]);
+    check('Abgelaufene Challenge gilt nicht', $paErr(fn() => ft_passkey_login($db, $fa->get($lo, $opt['user']['id']), $rp)) === 400);
+    $ids = array_column(ft_passkey_list($db, $pu['id']), 'id');
+    check('Passkey umbenennen', ft_passkey_rename($db, $pu['id'], $ids[0], 'iPhone')[0]['name'] === 'iPhone'
+        && $paErr(fn() => ft_passkey_rename($db, $pu['id'], $ids[0], '  ')) === 400);
+    ft_login_request($db, 'fremd@example.org', $send, 'x');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $pm2);
+    $other = ft_login_verify($db, $pm2[1])['user'];
+    ft_passkey_delete($db, $other['id'], $ids[0]);
+    ft_passkey_rename($db, $other['id'], $ids[0], 'Gekapert');
+    check('Fremde Passkeys lassen sich weder entfernen noch umbenennen', count(ft_passkey_list($db, $pu['id'])) === 3 && ft_passkey_list($db, $pu['id'])[0]['name'] === 'iPhone');
+    $optOther = ft_passkey_register_options($db, $other, $rp);
+    check('Challenge eines anderen Accounts gilt nicht', $paErr(fn() => ft_passkey_register($db, $pu, (new FakeAuthenticator())->create($optOther), $opt['user']['id'], '', $rp)) === 400);
+    check('Passkey entfernen', count(ft_passkey_delete($db, $pu['id'], $ids[0])) === 2);
+    $lo = ft_passkey_login_options($db, $rp);
+    check('Entfernter Passkey meldet nicht mehr an', $paErr(fn() => ft_passkey_login($db, $fa->get($lo, $opt['user']['id']), $rp)) === 401);
+    ft_passkey_register_options($db, $pu, $rp);
+    ft_delete_user($db, $pu['id']); ft_delete_user($db, $other['id']);
+    check('Account löschen nimmt Passkeys und Challenges mit', (int) $db->query('SELECT COUNT(*) FROM passkeys')->fetchColumn() === 0
+        && (int) $db->query('SELECT COUNT(*) FROM passkey_challenges WHERE user_id IS NOT NULL')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

@@ -798,6 +798,14 @@ main.login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0,
 .acc-btn { align-self: center; }
 .acc-dialog { width: min(30rem, calc(100vw - 2rem)); }
 .acc-body { margin-top: .5rem; }
+.acc-passkeys { margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.pk-head { font: 700 1.05rem var(--display); margin: 0 0 .3rem; }
+.pk-list { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .5rem; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
+.pk-label { flex: 1 1 12rem; display: grid; }
+.pk-label .note { font-size: .85rem; }
+.pk-name { flex: 1 1 10rem; font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.login-passkey { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 [data-account] { display: contents; }
 
 /* ===== Teams (Etappe 4) ===== */

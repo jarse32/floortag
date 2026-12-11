@@ -6,6 +6,7 @@
  * - Einmal-Code (15 Minuten, einmal benutzbar) und Session (90 Tage, verlängert sich bei Nutzung) nur als SHA-256-Hash.
  * - Höchstens 3 Mails pro Adresse und Stunde (Budget über den Hash der Adresse), dazu ein gemeinsames Budget pro Minute.
  * - Accounts, die ein Jahr nicht benutzt wurden, löscht ft_auth_cleanup().
+ * - Zusätzlich lässt sich mit Passkeys anmelden (lib/passkeys.php); der Link per Mail bleibt immer möglich.
  * Logik ohne HTTP, damit sie sich direkt testen lässt; die Schnittstelle ist api/auth.php.
  */
 
@@ -77,11 +78,16 @@ function ft_login_verify(PDO $db, string $code): ?array {
             $db->prepare('INSERT INTO users (email, created, last_login) VALUES (?, ?, ?)')->execute([$row['email'], ft_iso($now), ft_iso($now)]);
             $user = ft_user_by_email($db, $row['email']);
         }
-        $token = ft_random_token();
-        $db->prepare('INSERT INTO sessions (token_hash, user_id, created, expires, last_seen) VALUES (?, ?, ?, ?, ?)')
-            ->execute([hash('sha256', $token), $user['id'], ft_iso($now), ft_iso($now + SESSION_SEC), ft_iso($now)]);
-        return ['user' => $user, 'token' => $token, 'expires' => $now + SESSION_SEC];
+        return ['user' => $user] + ft_session_create($db, $user['id'], $now);
     });
+}
+
+// Neue Session für einen Account (Link in der Mail oder Passkey): ['token' => …, 'expires' => Zeitstempel]
+function ft_session_create(PDO $db, int $userId, int $now): array {
+    $token = ft_random_token();
+    $db->prepare('INSERT INTO sessions (token_hash, user_id, created, expires, last_seen) VALUES (?, ?, ?, ?, ?)')
+        ->execute([hash('sha256', $token), $userId, ft_iso($now), ft_iso($now + SESSION_SEC), ft_iso($now)]);
+    return ['token' => $token, 'expires' => $now + SESSION_SEC];
 }
 
 function ft_user_by_email(PDO $db, string $email): ?array {
@@ -134,6 +140,8 @@ function ft_delete_user(PDO $db, int $userId): void {
         $db->prepare('DELETE FROM community_playlist_reports WHERE playlist_ref IN (SELECT id FROM community_playlists WHERE user_id = ?)')->execute([$userId]);
         $db->prepare('DELETE FROM community_playlists WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM user_states WHERE user_id = ?')->execute([$userId]);
+        $db->prepare('DELETE FROM passkey_challenges WHERE user_id = ?')->execute([$userId]);
+        $db->prepare('DELETE FROM passkeys WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
     });
@@ -144,6 +152,7 @@ function ft_auth_cleanup(PDO $db, ?int $now = null): void {
     $now ??= time();
     $db->prepare('DELETE FROM login_codes WHERE expires <= ?')->execute([ft_iso($now)]);
     $db->prepare('DELETE FROM sessions WHERE expires <= ?')->execute([ft_iso($now)]);
+    $db->prepare('DELETE FROM passkey_challenges WHERE expires <= ?')->execute([ft_iso($now)]);
     $idle = $db->prepare('SELECT id FROM users WHERE last_login <= ?');
     $idle->execute([ft_iso($now - ACCOUNT_IDLE_SEC)]);
     foreach ($idle->fetchAll(PDO::FETCH_COLUMN) as $id) ft_delete_user($db, (int) $id);

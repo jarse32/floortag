@@ -9,6 +9,16 @@
  * POST api/auth.php { action: "logout" }             → { user: null }
  * POST api/auth.php { action: "delete" }             → { deleted: true }  Account sofort löschen (nur angemeldet)
  *
+ * Passkeys (Logik in lib/passkeys.php):
+ * POST { action: "passkey_login_options" }           → { options }    Challenge für navigator.credentials.get()
+ * POST { action: "passkey_login", credential }       → { user }       anmelden, setzt das Session-Cookie
+ * nur angemeldet:
+ * POST { action: "passkey_list" }                    → { passkeys }
+ * POST { action: "passkey_options" }                 → { options }    für navigator.credentials.create()
+ * POST { action: "passkey_add", credential, handle, name } → { passkeys }
+ * POST { action: "passkey_rename", id, name }        → { passkeys }
+ * POST { action: "passkey_delete", id }              → { passkeys }
+ *
  * - POST nur mit Content-Type application/json; zusammen mit SameSite=Lax schützt das vor fremden Formularen.
  * - Session-Cookie ft_session: HttpOnly, SameSite=Lax, Secure bei HTTPS, Pfad /.
  * - Der Link in der Mail zeigt auf FLOORTAG_BASE_URL (config.php) bzw. FT_BASE_URL, nie auf den Host der Anfrage.
@@ -16,6 +26,7 @@
 
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/mail.php';
+require_once __DIR__ . '/lib/passkeys.php';
 
 const SESSION_COOKIE = 'ft_session';
 
@@ -54,7 +65,7 @@ try {
     }
     if ($method !== 'POST') respond(405, ['error' => 'Nur GET und POST sind erlaubt.']);
     if (!str_starts_with(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) respond(415, ['error' => 'Nur JSON wird angenommen.']);
-    $in = json_decode((string) file_get_contents('php://input', false, null, 0, 10000), true);
+    $in = json_decode((string) file_get_contents('php://input', false, null, 0, 20000), true);
     if (!is_array($in)) respond(400, ['error' => 'Ungültige Anfrage.']);
 
     switch ($in['action'] ?? null) {
@@ -88,9 +99,33 @@ try {
             ft_delete_user($db, $user['id']);
             set_session_cookie('', 1);
             respond(200, ['deleted' => true]);
+        case 'passkey_login_options':
+            respond(200, ['options' => ft_passkey_login_options($db, ft_passkey_rp())]);
+        case 'passkey_login':
+            $r = ft_passkey_login($db, is_array($in['credential'] ?? null) ? $in['credential'] : [], ft_passkey_rp());
+            if ($token !== '') ft_logout($db, $token);
+            set_session_cookie($r['token'], $r['expires']);
+            respond(200, ['user' => public_user($r['user'])]);
+        case 'passkey_list':
+        case 'passkey_options':
+        case 'passkey_add':
+        case 'passkey_rename':
+        case 'passkey_delete':
+            $user = $token !== '' ? ft_session_user($db, $token) : null;
+            if (!$user) respond(401, ['error' => 'Du bist nicht angemeldet.']);
+            respond(200, match ($in['action']) {
+                'passkey_list' => ['passkeys' => ft_passkey_list($db, $user['id'])],
+                'passkey_options' => ['options' => ft_passkey_register_options($db, $user, ft_passkey_rp())],
+                'passkey_add' => ['passkeys' => ft_passkey_register($db, $user, is_array($in['credential'] ?? null) ? $in['credential'] : [],
+                    (string) ($in['handle'] ?? ''), (string) ($in['name'] ?? ''), ft_passkey_rp())],
+                'passkey_rename' => ['passkeys' => ft_passkey_rename($db, $user['id'], (int) ($in['id'] ?? 0), (string) ($in['name'] ?? ''))],
+                'passkey_delete' => ['passkeys' => ft_passkey_delete($db, $user['id'], (int) ($in['id'] ?? 0))],
+            });
         default:
             respond(400, ['error' => 'Unbekannte Aktion.']);
     }
+} catch (FtPasskeyError $e) {
+    respond($e->status, ['error' => $e->getMessage()]);
 } catch (Throwable $e) {
     error_log('FloorTag auth: ' . get_class($e) . ' ' . $e->getMessage());
     respond(500, ['error' => 'Da ist etwas schiefgegangen. Versuch es später noch einmal.']);

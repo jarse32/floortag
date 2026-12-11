@@ -5,6 +5,7 @@
 import { esc } from './format.js';
 import { fetchUser, authPost, rememberReturn, takeReturn, renderAccountPanel } from './account.js';
 import { syncAll } from './cloud.js';
+import { passkeysSupported, loginWithPasskey } from './passkey.js';
 
 const body = document.getElementById('loginBody');
 const show = html => { body.innerHTML = html; };
@@ -17,7 +18,19 @@ function requestForm(email = '', error = '') {
       <input id="email" type="email" name="email" autocomplete="email" required maxlength="254" value="${esc(email)}">
       <button class="btn" type="submit">Link anfordern</button>
     </form>
-    <p class="note ${error ? 'warn' : ''}" role="status">${esc(error)}</p>`);
+    <p class="note ${error ? 'warn' : ''}" role="status">${esc(error)}</p>
+    ${passkeysSupported() ? `<div class="login-passkey">
+      <p>Du hast schon einen Passkey angelegt? Dann geht es ohne Mail, mit Face ID, Fingerabdruck oder per QR-Code vom Handy.</p>
+      <div class="acc-actions"><button class="btn ghost" id="passkeyBtn">Mit Passkey anmelden</button></div>
+    </div>` : ''}`);
+  document.getElementById('passkeyBtn')?.addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    try {
+      loggedIn(await loginWithPasskey(), true);
+    } catch (e) {
+      requestForm(document.getElementById('email')?.value || email, e.message);
+    }
+  });
   const form = document.getElementById('reqForm');
   form.email.focus();
   form.onsubmit = async (ev) => {
@@ -65,7 +78,8 @@ function loggedIn(user, fresh = false) {
   show(`<h1>${fresh ? 'Du bist angemeldet' : 'Dein Account'}</h1><div id="accPanel"></div>
     <div class="acc-actions"><a class="btn" href="${esc(target)}">${target === './' ? 'Zur Startseite' : 'Weiter, wo du warst'}</a>
     <a class="btn ghost" href="team.html">Deine Teams</a></div>`);
-  renderAccountPanel(document.getElementById('accPanel'), user, { onChange: () => setTimeout(() => requestForm(), 1500) });
+  renderAccountPanel(document.getElementById('accPanel'), user, { onChange: () => setTimeout(() => requestForm(), 1500),
+    extra: fresh && passkeysSupported() ? '<p class="note">Tipp: Leg unten einen Passkey an, dann brauchst du beim nächsten Mal keine Mail.</p>' : '' });
   if (fresh) firstSync();
 }
 // Gleich nach der Anmeldung die Stände dieses Browsers mit dem Account abgleichen (cloud.js)

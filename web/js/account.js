@@ -3,6 +3,7 @@
 // In der Kopfzeile erscheint „Account“ nur für Angemeldete (Platzhalter [data-account]); die E-Mail-Adresse steht
 // bewusst nicht in der Kopfzeile, weil sie sonst beim Präsentieren am Beamer zu sehen wäre.
 import { esc } from './format.js';
+import { mountPasskeys } from './passkey.js';
 
 const API = 'api/auth.php';
 const RETURN_KEY = 'floortag:login-return';
@@ -72,11 +73,13 @@ export function renderAccountPanel(el, user, { onChange = () => {}, extra = '' }
         <button class="btn ghost" data-acc="logout">Abmelden</button>
         <button class="btn ghost acc-danger" data-acc="ask-delete">Account löschen …</button>
       </div>
-      <p class="acc-msg note" role="status"></p>`);
+      <p class="acc-msg note" role="status"></p>
+      <section class="acc-passkeys"></section>`);
+    mountPasskeys(el.querySelector('.acc-passkeys'));
   };
   const askDelete = () => {
     show(`<p><strong>Account endgültig löschen?</strong></p>
-      <p class="note">Deine E-Mail-Adresse, alle Anmeldungen und deine Stände am Account werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
+      <p class="note">Deine E-Mail-Adresse, alle Anmeldungen samt Passkeys und deine Stände am Account werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
       Du verlässt alle Teams; bist du irgendwo der einzige Trainer, übernimmt das dienstälteste Mitglied, Teams ohne andere Mitglieder werden gelöscht.
       Was in diesem Browser gespeichert ist (Syncs, Tags), bleibt erhalten. Andere Geräte behalten ihren Stand ebenfalls.</p>
       <div class="acc-actions">

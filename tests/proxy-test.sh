@@ -210,7 +210,7 @@ auth "Anmeldung: nur JSON"                415 '{"action":"request","email":"test
 auth "Anmeldung: ungültige Adresse"        400 '{"action":"request","email":"kein-at"}'
 auth "Anmeldung: Link anfordern"           200 '{"action":"request","email":" Test@Example.org "}'
 CODE=$(mailcode 1 test@example.org) && echo "ok    Mail mit Link, Betreff, Absender und SMTP-Anmeldung" || { echo "FEHLER Mail"; FAILS=$((FAILS+1)); }
-grep -aq "$CODE" "$TMP"/floortag.sqlite* && { echo "FEHLER Code im Klartext gespeichert"; FAILS=$((FAILS+1)); } || echo "ok    Code nicht im Klartext gespeichert"
+grep -aq -- "$CODE" "$TMP"/floortag.sqlite* && { echo "FEHLER Code im Klartext gespeichert"; FAILS=$((FAILS+1)); } || echo "ok    Code nicht im Klartext gespeichert"
 auth "Anmeldung: Code einlösen"            200 "{\"action\":\"verify\",\"code\":\"$CODE\"}"
 grep -i '^set-cookie: ft_session=' "$TMP/h" | grep -qi 'httponly' && grep -i '^set-cookie: ft_session=' "$TMP/h" | grep -qi 'samesite=lax' \
   && echo "ok    Session-Cookie HttpOnly und SameSite=Lax" || { echo "FEHLER Cookie $(grep -i set-cookie "$TMP/h")"; FAILS=$((FAILS+1)); }
@@ -221,7 +221,18 @@ auth "Anmeldung: dritte Mail"              200 '{"action":"request","email":"tes
 auth "Anmeldung: vierte Mail sieht gleich aus" 200 '{"action":"request","email":"test@example.org"}'
 [[ $(mails) == 3 ]] && echo "ok    Höchstens drei Mails pro Adresse und Stunde" || { echo "FEHLER $(mails) Mails"; FAILS=$((FAILS+1)); }
 auth "Anmeldung: Mailserver lehnt ab"      502 '{"action":"request","email":"fehler@example.org"}'
+auth "Passkeys: Liste angemeldet"          200 '{"action":"passkey_list"}'
+[[ $(json "d['passkeys']") == "[]" ]] && echo "ok    Noch keine Passkeys" || { echo "FEHLER Passkeys $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+auth "Passkeys: Optionen zum Anlegen"      200 '{"action":"passkey_options"}'
+[[ $(json "d['options']['rp']['id'] + ' ' + d['options']['user']['name'] + ' ' + d['options']['authenticatorSelection']['userVerification']") == "127.0.0.1 test@example.org required" ]] \
+  && echo "ok    Optionen mit RP-ID aus FT_BASE_URL und Adresse" || { echo "FEHLER Optionen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+auth "Passkeys: unvollständige Antwort"    400 '{"action":"passkey_add","credential":{"response":{}}}'
 auth "Abmelden"                            200 '{"action":"logout"}'
+auth "Passkeys: Liste ohne Anmeldung"      401 '{"action":"passkey_list"}'
+auth "Passkeys: Anmelde-Optionen ohne Anmeldung" 200 '{"action":"passkey_login_options"}'
+[[ $(json "len(d['options']['challenge']) == 43 and d['options']['allowCredentials'] == []") == True ]] \
+  && echo "ok    Anmelde-Challenge ohne Adresse" || { echo "FEHLER Anmelde-Optionen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+auth "Passkeys: Anmeldung mit falscher Challenge" 400 '{"action":"passkey_login","credential":{"id":"AAAA","response":{"clientDataJSON":"e30"}}}'
 [[ $(me) == None ]] && echo "ok    Nach dem Abmelden nicht mehr angemeldet" || { echo "FEHLER noch angemeldet"; FAILS=$((FAILS+1)); }
 auth "Löschen ohne Anmeldung"              401 '{"action":"delete"}'
 auth "Zweiter Account: Link anfordern"     200 '{"action":"request","email":"zwei@example.org"}'

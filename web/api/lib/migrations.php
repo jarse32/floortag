@@ -274,5 +274,32 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX community_playlist_reports_ref ON community_playlist_reports (playlist_ref)');
         },
+
+        // 11: Passkeys (WebAuthn) als zweiter Weg zur Anmeldung neben dem Link per Mail. Gespeichert nur der öffentliche
+        // Schlüssel (JSON aus wa_cose_key), die Kennung des Passkeys, ein Name und der Zähler; Challenges nur als Hash.
+        11 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE passkeys (
+                id {id},
+                user_id {ref} NOT NULL,
+                cred_hash CHAR(64){bin} NOT NULL UNIQUE,
+                cred_id TEXT NOT NULL,
+                user_handle VARCHAR(32){bin} NOT NULL,
+                public_key TEXT NOT NULL,
+                sign_count BIGINT NOT NULL DEFAULT 0,
+                name VARCHAR(80) NOT NULL,
+                backup INTEGER NOT NULL DEFAULT 0,
+                created VARCHAR(20) NOT NULL,
+                last_used VARCHAR(20) NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+            $db->exec('CREATE INDEX passkeys_user ON passkeys (user_id)');
+            $db->exec(ft_ddl($db, 'CREATE TABLE passkey_challenges (
+                challenge_hash CHAR(64){bin} NOT NULL PRIMARY KEY,
+                kind VARCHAR(5){bin} NOT NULL,
+                user_id {ref} NULL,
+                expires VARCHAR(20) NOT NULL
+            ){table}'));
+            $db->exec('CREATE INDEX passkey_challenges_expires ON passkey_challenges (expires)');
+        },
     ];
 }
