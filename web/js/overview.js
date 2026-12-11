@@ -26,6 +26,8 @@ import { mountTeamShare } from './teamsharepanel.js';
 import { mountCommunity } from './communitypanel.js';
 import { fetchAllMyCommunity } from './communitystore.js';
 import { onLocalChange } from './storage.js';
+import { favButton } from './favstore.js';
+import { favGame } from './favorites.js';
 
 const $ = s => document.querySelector(s);
 const view = { shares: new Map(), shareOpen: null, syncIndex: null, tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
@@ -278,6 +280,7 @@ function renderMine(games) {
         <div class="ov-details">${esc(progressDetails(m.progress))}${multiVideo(g.gameId) ? ` · Video ${esc(g.video)}` : ''}</div>
       </div>
       <div class="ov-actions">
+        ${favButton(favGame({ ...m, gameId: g.gameId, video: g.video }))}
         <a class="btn small" href="${gameUrl(g.gameId, g.video)}">Öffnen</a>
         ${describeButton(g, m.progress)}
         ${m.leagueId ? `<button class="btn small ghost" data-open-league="${m.leagueId}">Liga ansehen</button>` : ''}

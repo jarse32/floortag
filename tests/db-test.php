@@ -15,6 +15,7 @@ require __DIR__ . '/../web/api/lib/playlists.php';
 require __DIR__ . '/../web/api/lib/community.php';
 require __DIR__ . '/../web/api/lib/mail.php';
 require __DIR__ . '/../web/api/lib/passkeys.php';
+require __DIR__ . '/../web/api/lib/favorites.php';
 
 $fails = 0;
 function check(string $name, bool $ok, string $detail = ''): void {
@@ -574,6 +575,35 @@ try {
     ft_delete_user($db, $pu['id']); ft_delete_user($db, $other['id']);
     check('Account löschen nimmt Passkeys und Challenges mit', (int) $db->query('SELECT COUNT(*) FROM passkeys')->fetchColumn() === 0
         && (int) $db->query('SELECT COUNT(*) FROM passkey_challenges WHERE user_id IS NOT NULL')->fetchColumn() === 0);
+
+    // ===== Sterne (lib/favorites.php) =====
+    $fvErr = function (callable $f): ?int { try { $f(); return null; } catch (FtFavError $e) { return $e->status; } };
+    $fg = fn(int $g, string $at = '2026-12-11T10:00:00.000Z') => ['k' => "game:$g:lfIFpRsE55I", 't' => 'game', 'title' => "Spiel $g", 'sub' => '', 'href' => "./?spiel=$g&video=lfIFpRsE55I", 'at' => $at];
+    check('Stern prüfen: gültig, javascript:-Link und fremde Adresse abgelehnt, Art muss passen',
+        ft_fav_clean($fg(1)) !== null && ft_fav_clean(['href' => 'javascript:alert(1)'] + $fg(1)) === null
+        && ft_fav_clean(['href' => 'https://boese.example/?x'] + $fg(1)) === null && ft_fav_clean(['t' => 'pl'] + $fg(1)) === null
+        && ft_fav_clean(['k' => 'game:'] + $fg(1)) === null && ft_fav_clean(['title' => ''] + $fg(1)) === null);
+    $sc = ['k' => 'scene:1:lfIFpRsE55I:e9:Tor BAL', 't' => 'scene', 'title' => 'Tor BAL', 'sub' => '', 'href' => './?spiel=1&t=5&modus=ansehen', 'at' => '2026-12-11T10:00:00.000Z',
+        'item' => ['v' => 'lfIFpRsE55I', 's' => 5, 'e' => 15, 'labels' => [['Spieler', '#7']]]];
+    check('Szenen-Stern braucht Momentaufnahme mit Video, höchstens ' . FAV_ITEM_MAX . ' Bytes', ft_fav_clean($sc) !== null
+        && ft_fav_clean(['item' => null] + $sc) === null && ft_fav_clean(['item' => ['v' => 'x']] + $sc) === null
+        && ft_fav_clean(['item' => ['v' => 'lfIFpRsE55I', 'pad' => str_repeat('x', FAV_ITEM_MAX)]] + $sc) === null);
+    ft_login_request($db, 'stern@example.org', $send, 'x');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $fm);
+    $fu = ft_login_verify($db, $fm[1])['user']['id'];
+    $list = ft_favs_apply($db, $fu, [$fg(1, '2026-12-11T10:00:01.000Z'), $fg(2, '2026-12-11T10:00:02.000Z'), $sc, ['k' => 'kaputt']], []);
+    check('Sterne speichern, neueste zuerst, ungültige fallen weg', array_column($list, 'k') === ['game:2:lfIFpRsE55I', 'game:1:lfIFpRsE55I', 'scene:1:lfIFpRsE55I:e9:Tor BAL']
+        && $list[2]['item']['labels'][0][1] === '#7');
+    $list = ft_favs_apply($db, $fu, [['title' => 'Neu'] + $fg(1, '2026-12-11T10:00:01.000Z')], ['game:2:lfIFpRsE55I']);
+    check('Stern ersetzen und entfernen', array_column($list, 'k') === ['game:1:lfIFpRsE55I', 'scene:1:lfIFpRsE55I:e9:Tor BAL'] && $list[0]['title'] === 'Neu');
+    ft_login_request($db, 'stern2@example.org', $send, 'x');
+    preg_match('/#code=([\w-]+)/', end($sentMails)[2], $fm2);
+    $fu2 = ft_login_verify($db, $fm2[1])['user']['id'];
+    check('Sterne sind privat', ft_favs_list($db, $fu2) === [] && count(ft_favs_list($db, $fu)) === 2);
+    $many = array_map(fn($i) => $fg(1000 + $i), range(1, FAVS_MAX));
+    check('Mehr als ' . FAVS_MAX . ' Sterne: abgelehnt, nichts geändert', $fvErr(fn() => ft_favs_apply($db, $fu, $many, [])) === 409 && count(ft_favs_list($db, $fu)) === 2);
+    ft_delete_user($db, $fu); ft_delete_user($db, $fu2);
+    check('Account löschen nimmt die Sterne mit', (int) $db->query('SELECT COUNT(*) FROM favorites')->fetchColumn() === 0);
 
     // ===== Mail (lib/mail.php) =====
     $msg = ft_mail_message('noreply@example.org', 'a@b.de', 'Anmelden bei FloorTag', "Zeile 1\n.Punkt\nÄ", 0);

@@ -142,6 +142,7 @@ function ft_delete_user(PDO $db, int $userId): void {
         $db->prepare('DELETE FROM user_states WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM passkey_challenges WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM passkeys WHERE user_id = ?')->execute([$userId]);
+        $db->prepare('DELETE FROM favorites WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$userId]);
         $db->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
     });

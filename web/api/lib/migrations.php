@@ -301,5 +301,18 @@ function ft_migrations(): array {
             ){table}'));
             $db->exec('CREATE INDEX passkey_challenges_expires ON passkey_challenges (expires)');
         },
+
+        // 12: Sterne („Griffbereit“ auf Mein FloorTag): pro Account und Schlüssel ein Eintrag mit den Angaben als JSON.
+        // Schlüssel nur als Hash im Primärschlüssel (er kann Umlaute enthalten und lang sein), im Klartext im JSON.
+        12 => function (PDO $db): void {
+            $db->exec(ft_ddl($db, 'CREATE TABLE favorites (
+                user_id {ref} NOT NULL,
+                fkey_hash CHAR(64){bin} NOT NULL,
+                data_json TEXT NOT NULL,
+                created VARCHAR(30) NOT NULL,
+                PRIMARY KEY (user_id, fkey_hash),
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            ){table}'));
+        },
     ];
 }

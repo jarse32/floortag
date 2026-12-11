@@ -29,6 +29,8 @@ import { cloudUser } from './cloud.js';
 import { fetchCommunityBest, fetchCommunityList, fetchCommunityLayer, reportCommunity, fetchCommunityPlaylists, fetchCommunityPlaylist, fetchMyCommunityPlaylist, publishCommunityPlaylist, withdrawCommunityPlaylist } from './communitystore.js';
 import { REPORT_REASONS, communityPlaylist } from './community.js';
 import { readOwnTags } from './storage.js';
+import { favButton } from './favstore.js';
+import { favScene, favPlaylist, favTeamPlaylist, favCommunityPlaylist } from './favorites.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
 const $ = s => document.querySelector(s);
@@ -577,7 +579,7 @@ function renderScenes(list) {
       <button class="sc-play" data-play="${i}">
         <span class="sc-where">${esc(where)}<small>${Math.round(s.end - s.start)} s</small></span>
         <span><span class="sc-code">${esc(s.code)}</span>${detail ? `<br><span class="sc-detail">${esc(detail)}</span>` : ''}</span>
-      </button><button class="tr-link" data-link="${i}" title="${linkLabel}" aria-label="${linkLabel}">${LINK_ICON}</button></li>`;
+      </button><button class="tr-link" data-link="${i}" title="${linkLabel}" aria-label="${linkLabel}">${LINK_ICON}</button>${favButton(favScene(s, view.team), { small: true })}</li>`;
   });
   el.innerHTML = html;
 }
@@ -1170,6 +1172,9 @@ function renderPlaylistHead() {
   if (document.activeElement !== $('#plName')) $('#plName').value = pl.name;
   $('#plName').readOnly = plReadOnly();
   $('#plMeta').textContent = plMeta(pl);
+  const plFav = cm ? favCommunityPlaylist({ ...cm, name: pl.name, items: pl.items.length })
+    : t ? favTeamPlaylist({ ...t, name: pl.name, items: pl.items.length }) : favPlaylist(pl);
+  $('#plFav').innerHTML = favButton(plFav);
   document.title = `FloorTag · ${pl.name}`;
   $('#plDelete').hidden = !!t || !!cm;
   $('#plCopy').hidden = !t && !cm;
@@ -1217,6 +1222,7 @@ function renderPlaylistItems(el, list) {
           ${editing ? '' : `<button class="btn small ghost" data-note="${esc(s.pk)}">${s.note ? 'Notiz ändern' : 'Notiz'}</button>`}
         </div>` : ''}
       </div>
+      ${favButton(favScene(s, s.team), { small: true })}
       ${ro ? '' : `<div class="pl-side">
         <button class="tr-link" data-move="-1:${esc(s.pk)}" title="Nach oben" aria-label="Nach oben" ${pos === 0 || view.shuffle ? 'disabled' : ''}>${ARROW_UP}</button>
         <button class="tr-link" data-move="1:${esc(s.pk)}" title="Nach unten" aria-label="Nach unten" ${pos === pl.items.length - 1 || view.shuffle ? 'disabled' : ''}>${ARROW_DOWN}</button>
@@ -1235,7 +1241,7 @@ function renderPlaylists() {
   $('#playlistList').innerHTML = all.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
     <thead><tr><th>Deine Playlisten</th><th>Szenen</th><th>Sichtbar für</th><th>Geändert</th><th></th></tr></thead>
     <tbody>${all.map(pl => `<tr>
-      <td><a href="${esc(plUrl(pl.id))}"><strong>${esc(pl.name)}</strong></a></td>
+      <td>${favButton(favPlaylist(pl), { small: true })} <a href="${esc(plUrl(pl.id))}"><strong>${esc(pl.name)}</strong></a></td>
       <td>${esc(plMeta(pl))}</td>
       <td>${teamOf(pl.id) ? `Team „${esc(teamOf(pl.id).name || teamName(teamOf(pl.id).id))}“` : 'nur dich'}</td>
       <td class="ov-d">${esc(pl.updated ? ago(pl.updated) : '')}</td>
@@ -1246,7 +1252,7 @@ function renderPlaylists() {
   $('#teamPlaylists').innerHTML = tp.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
     <thead><tr><th>Aus deinen Teams</th><th>Szenen</th><th>Team</th><th>Geändert</th><th></th></tr></thead>
     <tbody>${tp.map(p => `<tr>
-      <td><a href="${esc(plUrl(p.id, p.von))}"><strong>${esc(p.name)}</strong></a></td>
+      <td>${favButton(favTeamPlaylist(p), { small: true })} <a href="${esc(plUrl(p.id, p.von))}"><strong>${esc(p.name)}</strong></a></td>
       <td>${p.items} ${p.items === 1 ? 'Szene' : 'Szenen'}</td>
       <td>„${esc(p.team_name)}“, von einem ${roleName(p.von_rolle)}${p.can_edit ? '' : ' · nur lesen'}</td>
       <td class="ov-d">${esc(p.updated ? ago(p.updated) : '')}</td>
@@ -1269,7 +1275,7 @@ function renderCommunityPlaylists() {
     ${shown.length ? `<div class="ov-tablewrap"><table class="stats ov-table pl-table">
     <thead><tr><th>Playlist</th><th>Szenen</th><th>Teams</th><th>Geändert</th><th></th></tr></thead>
     <tbody>${shown.map(p => `<tr>
-      <td><a href="szenen.html?cpl=${esc(p.id)}"><strong>${esc(p.name)}</strong></a>${p.mine ? ' <span class="note">(deine)</span>' : ''}</td>
+      <td>${favButton(favCommunityPlaylist(p), { small: true })} <a href="szenen.html?cpl=${esc(p.id)}"><strong>${esc(p.name)}</strong></a>${p.mine ? ' <span class="note">(deine)</span>' : ''}</td>
       <td>${p.items} ${p.items === 1 ? 'Szene' : 'Szenen'} · ${p.games} ${p.games === 1 ? 'Spiel' : 'Spiele'}</td>
       <td>${esc(p.teams.join(', '))}</td>
       <td class="ov-d">${esc(ago(p.updated))}</td>

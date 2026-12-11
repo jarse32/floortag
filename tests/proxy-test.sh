@@ -227,7 +227,13 @@ auth "Passkeys: Optionen zum Anlegen"      200 '{"action":"passkey_options"}'
 [[ $(json "d['options']['rp']['id'] + ' ' + d['options']['user']['name'] + ' ' + d['options']['authenticatorSelection']['userVerification']") == "127.0.0.1 test@example.org required" ]] \
   && echo "ok    Optionen mit RP-ID aus FT_BASE_URL und Adresse" || { echo "FEHLER Optionen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
 auth "Passkeys: unvollständige Antwort"    400 '{"action":"passkey_add","credential":{"response":{}}}'
+fav() { curl -s -b "$JAR" -c "$JAR" -o "$TMP/body" -w '%{http_code}' "$@" "http://127.0.0.1:$PX/api/favorites.php"; }
+[[ $(fav) == 200 ]] && [[ $(json "d['favorites']") == "[]" ]] && echo "ok    Sterne: leer" || { echo "FEHLER Sterne lesen $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+[[ $(fav -X POST -H "Content-Type: application/json" --data-binary '{"action":"apply","add":[{"k":"game:58668:lfIFpRsE55I","t":"game","title":"Baltic Storms – TV Eiche Horn Bremen","sub":"","href":"./?spiel=58668&video=lfIFpRsE55I"},{"k":"game:1:x","t":"game","title":"X","href":"javascript:alert(1)"}],"remove":[]}') == 200 ]] \
+  && [[ $(json "[f['k'] for f in d['favorites']]") == "['game:58668:lfIFpRsE55I']" ]] && echo "ok    Sterne: speichern, ungültiger Link fällt weg" || { echo "FEHLER Sterne speichern $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
+[[ $(fav -X POST -H "Content-Type: text/plain" --data-binary '{"action":"apply"}') == 415 ]] && echo "ok    Sterne: nur JSON" || { echo "FEHLER Sterne ohne JSON"; FAILS=$((FAILS+1)); }
 auth "Abmelden"                            200 '{"action":"logout"}'
+[[ $(fav) == 401 ]] && echo "ok    Sterne: ohne Anmeldung nicht lesbar" || { echo "FEHLER Sterne ohne Anmeldung $(cat "$TMP/body")"; FAILS=$((FAILS+1)); }
 auth "Passkeys: Liste ohne Anmeldung"      401 '{"action":"passkey_list"}'
 auth "Passkeys: Anmelde-Optionen ohne Anmeldung" 200 '{"action":"passkey_login_options"}'
 [[ $(json "len(d['options']['challenge']) == 43 and d['options']['allowCredentials'] == []") == True ]] \

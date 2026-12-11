@@ -114,7 +114,7 @@ export function renderAccountPanel(el, user, { onChange = () => {}, extra = '' }
   main();
 }
 
-// Kopfzeile: Knopf „Account“ mit Dialog, nur wenn angemeldet
+// Dialog „Dein Account“ (Knopf auf mein.html)
 function accountDialog(user, slot) {
   let d = document.getElementById('accountDialog');
   if (!d) {
@@ -128,24 +128,40 @@ function accountDialog(user, slot) {
   d.innerHTML = `<div class="help-head"><h2 id="accountTitle">Dein Account</h2><button class="help-close" aria-label="Schließen">✕</button></div><div class="acc-body"></div>`;
   d.querySelector('.help-close').onclick = () => d.close();
   renderAccountPanel(d.querySelector('.acc-body'), user, {
-    extra: '<p class="note">Deine Stände (Sync, Tags, Torbeschreibungen) gleichen sich automatisch mit allen Geräten ab, auf denen du angemeldet bist.</p><p><a href="team.html">Deine Teams</a> · Teams anlegen, Mitglieder einladen</p>',
+    extra: '<p class="note">Deine Stände (Sync, Tags, Torbeschreibungen), Playlisten und Sterne gleichen sich automatisch mit allen Geräten ab, auf denen du angemeldet bist.</p><p><a href="team.html">Deine Teams</a> · Teams anlegen, Mitglieder einladen</p>',
     onChange: () => { slot.innerHTML = ''; }
   });
   d.showModal();
 }
 
+// Ohne Anmeldung zeigt die Kopfzeile „Mein FloorTag“ nur, wenn es in diesem Browser Sterne gibt (favstore.js)
+function hasLocalFavs() {
+  try { const l = JSON.parse(localStorage.getItem('floortag-favs') || '[]'); return Array.isArray(l) && l.length > 0; } catch (e) { return false; }
+}
+
+// Kopfzeile: „Mein FloorTag“ (mein.html); auf mein.html selbst stattdessen „Account“ mit Dialog
 export async function mountAccount(slots = document.querySelectorAll('[data-account]')) {
   if (!slots.length) return;
   const { user } = await fetchUser();
+  const onMine = document.body.dataset.page === 'mine';
   for (const slot of slots) {
     slot.innerHTML = '';
-    if (!user) continue;
-    const b = document.createElement('button');
-    b.className = 'btn ghost acc-btn';
-    b.textContent = 'Account';
-    b.title = 'Angemeldet · Account verwalten';
-    b.onclick = () => accountDialog(user, slot);
-    slot.append(b);
+    if (onMine) {
+      if (!user) continue;
+      const b = document.createElement('button');
+      b.className = 'btn ghost acc-btn';
+      b.textContent = 'Account';
+      b.title = 'Angemeldet · Account verwalten';
+      b.onclick = () => accountDialog(user, slot);
+      slot.append(b);
+    } else if (user || hasLocalFavs()) {
+      const a = document.createElement('a');
+      a.className = 'btn ghost acc-btn';
+      a.href = 'mein.html';
+      a.textContent = 'Mein FloorTag';
+      a.title = user ? 'Deine Teams, Playlisten und Sterne · Account' : 'Deine Sterne und Playlisten';
+      slot.append(a);
+    }
   }
 }
 
