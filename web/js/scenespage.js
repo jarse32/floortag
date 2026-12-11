@@ -31,6 +31,7 @@ import { REPORT_REASONS, communityPlaylist } from './community.js';
 import { readOwnTags } from './storage.js';
 import { favButton } from './favstore.js';
 import { favScene, favPlaylist, favTeamPlaylist, favCommunityPlaylist } from './favorites.js';
+import { progressChips, stageChip, localMeta } from './badges.js';
 installShortcuts(() => SCENES_SHORTCUTS);
 
 const $ = s => document.querySelector(s);
@@ -599,12 +600,19 @@ function renderGames() {
     : g.source === 'team' ? teamCell(g)
     : g.source === 'community' ? `Community-Tags · <button class="tr-link" data-report="${esc(g.fromCommunity.id)}:${esc(g.fromCommunity.version)}">Melden</button>`
     : g.source === 'published' ? '<span class="ov-pub">öffentlicher Sync</span>' : g.result ? '<span class="te-info">kein Sync</span>' : '';
+  // Stand der genutzten Quelle als farbige Marken (badges.js): eigener Stand und Team-Freigaben mit Stufe und
+  // Torbeschreibung, Community-Tags als Stufe 2, veröffentlichter Sync als Stufe 1
+  const standCell = g => g.source === 'own' ? progressChips((localMeta(g.id, g.own && g.own.video) || {}).progress)
+    : g.source === 'team' ? progressChips(g.fromTeam.meta && g.fromTeam.meta.progress)
+    : g.source === 'community' ? stageChip(2, 'Stufe 2: Tags aus der Community (ohne Spieler)')
+    : g.source === 'published' ? progressChips(null, { published: true }) : '';
   $('#gameList').innerHTML = `<div class="ov-tablewrap"><table class="stats ov-table sc-games">
-    <thead><tr><th>Datum</th><th>Spiel</th><th>Sync</th><th>Tags</th><th>Szenen</th><th></th></tr></thead>
+    <thead><tr><th>Datum</th><th>Spiel</th><th>Sync</th><th>Stand</th><th>Tags</th><th>Szenen</th><th></th></tr></thead>
     <tbody>${shown.map(g => `<tr class="${g.result ? '' : 'upcoming'}">
       <td class="ov-d">${esc(date(g.date))}</td>
       <td>${esc(g.home)} <span class="score">${esc(g.result || '–')}</span> ${esc(g.guest)}${g.error ? `<br><span class="error">${esc(g.error)}</span>` : ''}</td>
       <td>${syncCell(g)}</td>
+      <td>${g.result ? standCell(g) : ''}</td>
       <td>${g.result ? (g.tags || '–') : ''}</td>
       <td>${g.source && g.result ? g.scenes : ''}</td>
       <td class="ov-a">${g.result ? `<a class="btn small ${g.source ? 'ghost' : ''}" href="${esc(gameUrl(g.id, g.video || (g.own && g.own.video) || (g.pub && g.pub.video)))}">${g.source ? 'Öffnen' : 'Syncen'}</a>` : '<span class="te-info">noch nicht gespielt</span>'}</td>

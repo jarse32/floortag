@@ -28,6 +28,7 @@ import { fetchAllMyCommunity } from './communitystore.js';
 import { onLocalChange } from './storage.js';
 import { favButton } from './favstore.js';
 import { favGame } from './favorites.js';
+import { progressChips, progressText, localMeta } from './badges.js';
 
 const $ = s => document.querySelector(s);
 const view = { shares: new Map(), shareOpen: null, syncIndex: null, tab: 'mine', filter: 'all', league: null, day: null, leagueData: null, leagues: [], published: new Map(), recent: null, recentFilter: 'all' };
@@ -218,14 +219,7 @@ function undoImport() {
 const date = d => (d ? new Date(`${d}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const shortDate = d => (d ? new Date(`${d}T12:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
-// Stufe 2 nennt zusätzlich das erreichte Profil der Torbeschreibung, z. B. „Stufe 2 · Tags (Basis)“.
-// „Vollständig“ ist bewusst kein Profilname, damit es nicht mit Stufe 3 verwechselt wird.
-function stageBadge(stage, p = null) {
-  const steps = STAGES.map((_, i) => `<span class="ov-step ${i <= stage ? 'on' : ''}"></span>`).join('');
-  const prof = stage === 2 && p && p.vocab && p.vocab.profileLabel ? ` (${esc(p.vocab.profileLabel)})` : '';
-  const title = `Stufe ${stage}: ${STAGES[stage]}${prof ? `, Torbeschreibung nach Profil ${p.vocab.profileLabel}` : ''}`;
-  return `<span class="ov-stage" title="${esc(title)}"><span class="ov-steps">${steps}</span>Stufe ${stage} · ${esc(STAGES[stage])}${prof}</span>`;
-}
+// Stufe und Torbeschreibung als farbige Marken: badges.js (gemeinsam mit Szenen, Mein FloorTag, Teams)
 
 // „Tore beschreiben“: öffnet das Spiel im Modus Analyse beim ersten Tor, das für das gewählte Profil noch offen ist
 const PROFILE_NAMES = { basic: 'Basis', extended: 'Erweitert', detailed: 'Detail' };
@@ -243,17 +237,6 @@ function describeButton(g, p) {
   return `<a class="btn small ghost" href="${esc(href)}" title="${esc(title)}">Tore beschreiben${open != null ? ` (${open} offen)` : ''}</a>`;
 }
 
-function progressDetails(p) {
-  const parts = [];
-  if (p.sync.started || p.sync.done) {
-    parts.push(`Sync ${p.sync.done} von ${p.sync.total} Ereignissen, ${p.sync.periodsSet} von ${p.sync.periodsTotal} Abschnitten${p.sync.complete ? ' ✓' : ''}`);
-  } else parts.push('Noch kein Sync');
-  if (p.tags) parts.push(`${p.tags} Tag${p.tags === 1 ? '' : 's'}`);
-  if (p.tags && p.shotsComplete) parts.push('Schüsse vollständig');
-  if (p.tags && p.lineups.total) parts.push(`Aufstellung ${p.lineups.covered} von ${p.lineups.total} Toren`);
-  if (p.vocab && p.vocab.described) parts.push(`Torbeschreibung ${p.vocab.described} von ${p.vocab.goals} Toren${p.vocab.counts.basic ? `, Basis bei ${p.vocab.counts.basic}` : ''}`);
-  return parts.join(' · ');
-}
 
 function renderMine(games) {
   const counts = [0, 0, 0, 0];
@@ -276,8 +259,8 @@ function renderMine(games) {
       <div class="ov-main">
         <div class="ov-date">${esc(date(m.date))}${m.league ? ` · ${esc(m.league)}` : ''}</div>
         <div class="ov-match"><span>${esc(m.home)}</span> <span class="score">${esc(m.result || '–')}</span> <span>${esc(m.guest)}</span></div>
-        ${stageBadge(m.progress.stage, m.progress)}
-        <div class="ov-details">${esc(progressDetails(m.progress))}${multiVideo(g.gameId) ? ` · Video ${esc(g.video)}` : ''}</div>
+        ${progressChips(m.progress)}
+        <div class="ov-details">${esc(progressText(m.progress))}${multiVideo(g.gameId) ? ` · Video ${esc(g.video)}` : ''}</div>
       </div>
       <div class="ov-actions">
         ${favButton(favGame({ ...m, gameId: g.gameId, video: g.video }))}
@@ -382,6 +365,7 @@ function renderRecent(games) {
       <div class="ov-main">
         <div class="ov-date"><strong class="ov-ago" title="${esc(new Date(e.updated).toLocaleString('de-DE'))}">${esc(ago(e.updated))}</strong>${e.date ? ` · Spiel vom ${esc(shortDate(e.date))}` : ''}${e.league ? ` · ${esc(e.league)}` : ''}</div>
         <div class="ov-match">${e.home ? `<span>${esc(e.home)}</span> <span class="score">${esc(e.result || '–')}</span> <span>${esc(e.guest)}</span>` : `<span>Spiel ${esc(e.game_id)}</span>`}</div>
+        ${progressChips(e.local ? (localMeta(e.game_id, e.video) || {}).progress : null, { published: true })}
         <div class="ov-details"><span class="ov-pub">${e.mine ? 'von dir veröffentlicht' : 'von anderen'}</span> Version ${esc(e.version)} · ${esc(e.periods)} Abschnitt${e.periods === 1 ? '' : 'e'} fertig · ${esc(e.events)} Ereignisse${e.local ? ' · auch in deinem Browser bearbeitet' : ''}</div>
       </div>
       <div class="ov-actions">
@@ -654,7 +638,7 @@ function renderLeague(games) {
     const m = mine.get(Number(g.id)), pub = view.published.get(Number(g.id));
     const pubBadge = pub ? `<span class="ov-pub" title="Veröffentlicht, Version ${pub.version}">öffentlicher Sync · ${pub.periods} Abschnitt${pub.periods === 1 ? '' : 'e'}</span>` : '';
     const videoCell = hasVideoInfo ? (g.video ? '<span class="ov-video" title="Video vorhanden">▶</span>' : '<span class="ov-novideo" title="Kein Video im Saisonmanager">–</span>') : '';
-    const status = m ? stageBadge(m.progress.stage, m.progress) : g.result ? (pub ? '' : '<span class="te-info">nicht bearbeitet</span>') : '<span class="te-info">noch nicht gespielt</span>';
+    const status = m ? progressChips(m.progress) : g.result ? (pub ? progressChips(null, { published: true }) : '<span class="te-info">nicht bearbeitet</span>') : '<span class="te-info">noch nicht gespielt</span>';
     return `<tr class="${g.result ? '' : 'upcoming'}">
       <td class="ov-d">${esc(shortDate(g.date))}${g.time ? `<br><span class="te-info">${esc(g.time)}</span>` : ''}</td>
       <td>${esc(g.home)} <span class="score">${esc(g.result || '–')}</span> ${esc(g.guest)}</td>

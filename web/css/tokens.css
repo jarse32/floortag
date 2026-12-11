@@ -12,6 +12,11 @@
   --period: #E2EAE4;
   --danger: #A33A2A;
   --on-badge: #FFFFFF;
+  /* Marken für den Stand eines Spiels (badges.js): Stufe 1 Sync, Torbeschreibung in drei Stärken */
+  --stage-sync: #2D5584;
+  --vocab: #6A3F9E;
+  --vocab-mid: #8A62BD;
+  --vocab-soft: #ECE4F6;
   /* Schuss-Modul: Spielfeld und Ergebnisse in Shot Map und Tag-Leiste */
   --rink: #F6FAF7;
   --rink-line: #B7C7BD;
@@ -44,6 +49,10 @@
     --period: #1F3027;
     --danger: #E07A66;
     --on-badge: #0E1813;
+    --stage-sync: #7AA2D4;
+    --vocab: #C3A6EE;
+    --vocab-mid: #9F80D2;
+    --vocab-soft: #2B2340;
     --rink: #12201A;
     --rink-line: #3A5045;
     --rink-goal: #9AAEA3;

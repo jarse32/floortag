@@ -6,7 +6,7 @@ import { esc } from './format.js';
 import { fetchUser, rememberReturn } from './account.js';
 import { gameUrl } from './scenelink.js';
 import { fetchSharedList } from './cloud.js';
-const STAGES = ['Video', 'Sync', 'Tags', 'Vollständig analysiert']; // wie in progress.js
+import { progressChips, localMeta } from './badges.js';
 
 const API = 'api/teams.php';
 const body = document.getElementById('teamsBody');
@@ -68,6 +68,7 @@ function syncsHtml(list, empty) {
   if (!list || !list.length) return `<p class="note">${empty}</p>`;
   const date = d => (d ? esc(dateDe(d)) + ' · ' : '');
   return `<ul class="team-syncs">${list.map(s => `<li><a href="${esc(gameUrl(s.game_id, s.video_id))}">${s.home && s.guest ? `${esc(s.home)} – ${esc(s.guest)}` : `Spiel ${s.game_id}`}</a>
+    ${progressChips((localMeta(s.game_id, s.video_id) || {}).progress, { published: true })}
     <span class="note">${date(s.date)}${s.result ? esc(s.result) + ' · ' : ''}Version ${s.version}</span></li>`).join('')}</ul>`;
 }
 // Im Team freigegebene Stände: öffnen auf der Szenen-Seite (nur lesen), wer freigegeben hat nur als Rolle
@@ -85,7 +86,8 @@ function sharedHtml(t) {
     const title = m.home && m.guest ? `${esc(m.home)} – ${esc(m.guest)}` : `Spiel ${s.game_id}`;
     const url = `szenen.html?spiel=${s.game_id}&video=${encodeURIComponent(s.video_id)}&geteilt=${t.id}.${s.von}`;
     return `<li><a href="${esc(url)}">${title}</a>
-      <span class="note">${m.date ? esc(dateDe(m.date)) + ' · ' : ''}${m.result ? esc(m.result) + ' · ' : ''}${p.stage != null ? `Stufe ${p.stage} · ${esc(STAGES[p.stage] || '')} · ` : ''}${who(s)}</span></li>`;
+      ${p.stage != null ? progressChips(p) : ''}
+      <span class="note">${m.date ? esc(dateDe(m.date)) + ' · ' : ''}${m.result ? esc(m.result) + ' · ' : ''}${who(s)}</span></li>`;
   }).join('')}</ul>`;
 }
 const TEAM_SYNCS_EMPTY = 'Noch keine. Im Spiel unter „Veröffentlichen“ gibst du einen Sync dem Team, dann können ihn alle Mitglieder bearbeiten.';

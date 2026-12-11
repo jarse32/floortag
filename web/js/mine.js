@@ -8,10 +8,10 @@ import { listPlaylists, syncPlaylists, onPlaylistsChanged, teamOf, fetchTeamPlay
 import { listFavs, favButton, onFavsChanged, syncFavs } from './favstore.js';
 import { KIND_LABEL, favPlaylist, favTeamPlaylist, favGame, favsToPlaylist } from './favorites.js';
 import { gameUrl } from './scenelink.js';
+import { progressChips, localMeta } from './badges.js';
 
 const body = document.getElementById('mineBody');
 const ROLE = { trainer: 'Trainer', member: 'Mitglied' };
-const STAGES = ['Video', 'Sync', 'Tags', 'Vollständig analysiert']; // wie in progress.js
 const FILTERS = [['all', 'Alle'], ['pl', 'Playlisten'], ['game', 'Spiele'], ['scene', 'Szenen']];
 const RECENT_MAX = 6;
 const dateDe = d => (/^\d{4}-\d\d-\d\d/.test(d || '') ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '');
@@ -19,6 +19,14 @@ const plUrl = (id, von = null) => `szenen.html?playlist=${encodeURIComponent(id)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const view = { user: undefined, teams: null, teamPls: [], shared: [], filter: 'all', note: '', loading: true };
+
+// Stand eines Spiel-Sterns aus dem eigenen Stand im Browser (Schlüssel game:<Spiel>:<Video>)
+function gameChips(f) {
+  if (f.t !== 'game') return '';
+  const [, g, v] = f.k.split(':');
+  const m = localMeta(g, v === 'ohne-video' ? 'ohne-video' : v);
+  return m && m.progress ? progressChips(m.progress) : '';
+}
 
 // ===== Griffbereit =====
 const kindOf = f => (f.t === 'tpl' || f.t === 'cpl' ? 'pl' : f.t);
@@ -30,7 +38,7 @@ function favsHtml() {
   const chips = all.length ? `<div class="segbtns ov-filter" role="group" aria-label="Sterne filtern">${FILTERS.map(([k, l]) =>
     `<button data-filter="${k}" aria-pressed="${view.filter === k}">${l} (${n(k)})</button>`).join('')}</div>` : '';
   const list = shown.length ? `<ul class="mine-list">${shown.map(f => `<li>${favButton(f)}
-      <span class="mine-text"><a href="${esc(f.href)}">${esc(f.title)}</a> <span class="mine-kind">${KIND_LABEL[f.t]}</span>
+      <span class="mine-text"><a href="${esc(f.href)}">${esc(f.title)}</a> <span class="mine-kind">${KIND_LABEL[f.t]}</span>${gameChips(f)}
       ${f.sub ? `<span class="note">${esc(f.sub)}</span>` : ''}</span></li>`).join('')}</ul>`
     : `<p class="ov-empty">${all.length ? 'Nichts in dieser Auswahl.' : 'Noch nichts mit Stern. Tipp in den Szenen, bei Playlisten oder bei deinen Spielen auf ☆, dann liegt es hier griffbereit, z. B. für die nächste Videobesprechung.'}</p>`;
   return `<section class="team-card mine-favs">
@@ -56,11 +64,11 @@ function teamHtml(t) {
     const m = s.meta || {}, p = m.progress || {};
     const href = s.mine ? gameUrl(s.game_id, s.video_id) : `szenen.html?spiel=${s.game_id}&video=${encodeURIComponent(s.video_id)}&geteilt=${t.id}.${s.von}`;
     const fav = favGame({ gameId: s.game_id, video: s.video_id, home: m.home, guest: m.guest, date: m.date, result: m.result, league: m.league }, href);
-    return li(fav, `<span class="note">${[dateDe(m.date), m.result, p.stage != null ? `Stufe ${p.stage} · ${STAGES[p.stage] || ''}` : '',
+    return li(fav, `${p.stage != null ? progressChips(p) : ''}<span class="note">${[dateDe(m.date), m.result,
       s.mine ? 'von dir' : s.von_rolle === 'trainer' ? 'vom Trainer' : 'von einem Mitglied'].filter(Boolean).map(esc).join(' · ')}</span>`);
   });
   const syncs = (t.syncs || []).map(s => li(favGame({ gameId: s.game_id, video: s.video_id, home: s.home, guest: s.guest, date: s.date, result: s.result }),
-    `<span class="note">${[dateDe(s.date), s.result, `Version ${s.version}`].filter(Boolean).map(esc).join(' · ')}</span>`));
+    `${progressChips((localMeta(s.game_id, s.video_id) || {}).progress, { published: true })}<span class="note">${[dateDe(s.date), s.result, `Version ${s.version}`].filter(Boolean).map(esc).join(' · ')}</span>`));
   return `<section class="team-card">
     <div class="team-head"><h2>${esc(t.name)}</h2><span class="team-role">${ROLE[t.role]}</span>
       <span class="note">${count(t.members_count, 'Mitglied', 'Mitglieder')}</span></div>
@@ -89,7 +97,7 @@ function recentGames() {
 }
 function privateHtml() {
   const pls = listPlaylists().filter(pl => !teamOf(pl.id)).map(pl => li(favPlaylist(pl)));
-  const games = recentGames().map(g => li(favGame(g), `<span class="note">${[dateDe(g.date), g.result, g.progress ? `Stufe ${g.progress.stage} · ${STAGES[g.progress.stage] || ''}` : ''].filter(Boolean).map(esc).join(' · ')}</span>`));
+  const games = recentGames().map(g => li(favGame(g), `${progressChips(g.progress)}<span class="note">${[dateDe(g.date), g.result].filter(Boolean).map(esc).join(' · ')}</span>`));
   return `<section class="team-card">
     <div class="team-head"><h2>Nur für mich</h2></div>
     <h3>Playlisten</h3>${listOr(pls, 'Keine privaten Playlisten. Auf der Seite „Szenen“ kreuzt du Szenen an und hängst sie an eine Playlist.')}
