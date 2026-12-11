@@ -5,26 +5,54 @@
 import { esc } from './format.js';
 import { fetchUser, authPost, rememberReturn, takeReturn, renderAccountPanel } from './account.js';
 import { syncAll } from './cloud.js';
-import { passkeysSupported, loginWithPasskey } from './passkey.js';
+import { passkeysSupported, conditionalSupported, loginWithPasskey } from './passkey.js';
 
 const body = document.getElementById('loginBody');
-const show = html => { body.innerHTML = html; };
+const show = html => { stopSuggest(); body.innerHTML = html; };
+
+// Passkey-Vorschlag im Adressfeld (mediation: 'conditional'): Die Anfrage wartet still, bis jemand im Feld einen
+// Passkey wählt. Die Challenge gilt 5 Minuten, deshalb wird die Anfrage alle 4 Minuten erneuert. Jeder Zustandswechsel
+// der Seite (show) und der Knopf „Mit Passkey anmelden“ brechen sie ab, sonst lehnt der Browser die zweite Anfrage ab.
+const SUGGEST_RENEW_MS = 4 * 60 * 1000;
+let suggest = null;
+function stopSuggest() {
+  if (!suggest) return;
+  clearTimeout(suggest.timer);
+  suggest.ctrl.abort();
+  suggest = null;
+}
+async function startSuggest() {
+  stopSuggest();
+  if (!(await conditionalSupported()) || !document.getElementById('email')) return;
+  const mine = suggest = { ctrl: new AbortController(), timer: setTimeout(() => { if (suggest === mine) startSuggest(); }, SUGGEST_RENEW_MS) };
+  try {
+    const user = await loginWithPasskey({ conditional: true, signal: mine.ctrl.signal });
+    if (suggest === mine) { suggest = null; clearTimeout(mine.timer); }
+    loggedIn(user, true);
+  } catch (e) {
+    if (e.name === 'AbortError' || suggest !== mine) return;  // abgebrochen oder erneuert
+    clearTimeout(mine.timer);
+    suggest = null;
+    requestForm(document.getElementById('email')?.value || '', e.message);
+  }
+}
 
 function requestForm(email = '', error = '') {
   show(`<h1>Anmelden</h1>
     <p>Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du dich ohne Passwort anmeldest.</p>
     <form id="reqForm" class="login-form">
       <label for="email">E-Mail-Adresse</label>
-      <input id="email" type="email" name="email" autocomplete="email" required maxlength="254" value="${esc(email)}">
+      <input id="email" type="email" name="email" autocomplete="email webauthn" required maxlength="254" value="${esc(email)}">
       <button class="btn" type="submit">Link anfordern</button>
     </form>
     <p class="note ${error ? 'warn' : ''}" role="status">${esc(error)}</p>
     ${passkeysSupported() ? `<div class="login-passkey">
-      <p>Du hast schon einen Passkey angelegt? Dann geht es ohne Mail, mit Face ID, Fingerabdruck oder per QR-Code vom Handy.</p>
+      <p>Du hast schon einen Passkey angelegt? Dann geht es ohne Mail, mit Face ID, Fingerabdruck oder per QR-Code vom Handy. Viele Browser schlagen den Passkey auch direkt im Adressfeld vor.</p>
       <div class="acc-actions"><button class="btn ghost" id="passkeyBtn">Mit Passkey anmelden</button></div>
     </div>` : ''}`);
   document.getElementById('passkeyBtn')?.addEventListener('click', async (ev) => {
     ev.currentTarget.disabled = true;
+    stopSuggest();
     try {
       loggedIn(await loginWithPasskey(), true);
     } catch (e) {
@@ -33,8 +61,10 @@ function requestForm(email = '', error = '') {
   });
   const form = document.getElementById('reqForm');
   form.email.focus();
+  startSuggest();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
+    stopSuggest();
     const btn = form.querySelector('button');
     btn.disabled = true;
     const addr = form.email.value.trim();

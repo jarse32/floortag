@@ -25,14 +25,24 @@ function browserError(e, creating) {
   return new Error('Der Browser konnte keinen Passkey verwenden. Melde dich mit dem Link per Mail an.');
 }
 
-// Anmelden; gibt den Account zurück
-export async function loginWithPasskey() {
+// Kann der Browser Passkeys direkt im Eingabefeld vorschlagen (autocomplete="… webauthn")?
+export async function conditionalSupported() {
+  try { return passkeysSupported() && !!(await PublicKeyCredential.isConditionalMediationAvailable?.()); } catch (e) { return false; }
+}
+
+// Anmelden; gibt den Account zurück. Mit conditional wartet die Anfrage still, bis jemand im Eingabefeld einen
+// vorgeschlagenen Passkey wählt; abbrechen über signal (dann kommt ein Fehler mit name 'AbortError').
+export async function loginWithPasskey({ conditional = false, signal } = {}) {
   const { options: o } = await authPost('passkey_login_options');
+  if (signal?.aborted) throw Object.assign(new Error('Abgebrochen.'), { name: 'AbortError' });
   let cred;
   try {
-    cred = await navigator.credentials.get({ publicKey: { ...o, challenge: b64uToBuf(o.challenge),
-      allowCredentials: (o.allowCredentials || []).map(c => ({ ...c, id: b64uToBuf(c.id) })) } });
-  } catch (e) { throw browserError(e, false); }
+    cred = await navigator.credentials.get({ ...(conditional ? { mediation: 'conditional' } : {}), signal, publicKey: { ...o,
+      challenge: b64uToBuf(o.challenge), allowCredentials: (o.allowCredentials || []).map(c => ({ ...c, id: b64uToBuf(c.id) })) } });
+  } catch (e) {
+    if (signal?.aborted) throw Object.assign(new Error('Abgebrochen.'), { name: 'AbortError' });
+    throw browserError(e, false);
+  }
   const r = cred.response;
   const { user } = await authPost('passkey_login', { credential: { id: bufToB64u(cred.rawId), type: cred.type, response: {
     clientDataJSON: bufToB64u(r.clientDataJSON), authenticatorData: bufToB64u(r.authenticatorData),
