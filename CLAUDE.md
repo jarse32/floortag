@@ -45,7 +45,7 @@ Repo: öffentlich auf GitHub unter `jarse32/floortag`, Branch `main`, Quellcode 
 - Endpunkt: `https://saisonmanager.de/api/v2/games/{id}.json`, Header `X-Api-Key`.
 - Der Key kommt aus der Umgebungsvariable `SM_KEY` oder aus `web/api/config.php` (gitignored, auf dem Server per `.htaccess` gesperrt). **Der Key darf nie im Browser, im Repo oder in Logs landen.** Abfragen laufen ausschließlich über den Proxy `web/api/game.php`.
 - Bis zum eigenen FloorTag-Key wird übergangsweise der Key des Floorball Dashboard genutzt (mit dem Nutzer abgestimmt).
-- Für FloorTag wurde bzw. wird ein eigener Key beantragt, getrennt vom Key der App.
+- Für FloorTag wurde bzw. wird ein eigener Key beantragt, getrennt vom Key der App. Dazu das Zusatzpaket `detailed_stats` erfragen (Schüsse aus dem Tablet-Modus, wird individuell vereinbart); der derzeit genutzte Key hat es nicht (403, geprüft 11.12.2026), `highlights.json` geht.
 - Ohne Echtzeit-Freigabe liefert die API Live-Daten mit zehn Minuten Verzögerung. Für FloorTag irrelevant, weil nur abgeschlossene Spiele verarbeitet werden.
 - Daten abgeschlossener Spiele (`game_status: "match_record_closed"`, `ended: true`) ändern sich kaum, also großzügig cachen.
 - Quellenangabe „Daten: Saisonmanager / Floorball Deutschland“ in der Oberfläche anzeigen.
@@ -61,6 +61,7 @@ Repo: öffentlich auf GitHub unter `jarse32/floortag`, Branch `main`, Quellcode 
 - `players.home[]`/`players.guest[]`: Zuordnung über `trikot_number`; Felder `player_name`, `player_firstname`, `youth`, `goalkeeper`, `captain`.
 - `period_titles[]`: Titel der Abschnitte und Pausen (`period` 1, 1.5, 2, …), `optional` für Verlängerung und Penaltyschießen.
 - `result.overtime`: ob es eine Verlängerung gab.
+- `tablet_capture`, `tablet_shots_complete`: ob das Spiel im Tablet-Modus erfasst wurde (Schüsse mit Uhrzeit des Antippens) und die Schüsse vollständig sind (1. FBL teils, 2. FBL bisher nie). Dann gibt es `games/{id}/highlights.json` (Videosekunden für Tore, Pfosten, vorgemerkte Szenen; ohne Zusatzpaket) und `games/{id}/detailed_stats.json` (jeder Schuss mit Ergebnis, Position, Schütze, aber ohne Zeit; braucht das Zusatzpaket `detailed_stats` am Key). Einzelheiten und Folgen in `docs/live-tagging.md`. Die Ereignisse selbst tragen keine Uhrzeit, `actual_start_time` nur den Anpfiff auf die Minute.
 - **Nicht enthalten:** die Drittellänge. Sie steht in den Ligadaten (`league_id` → `leagues/{id}.json`: `periods`, `period_length`, `overtime_length` in Minuten) und wird beim Laden automatisch übernommen (`web/js/leagueinfo.js`, im Browser einen Tag zwischengespeichert unter `floortag-league:<Liga>`). `state.lengthSource` merkt sich die Herkunft: `league` oder `manual`; von Hand eingestellte Längen werden nie überschrieben, im geteilten Link wird nichts übernommen. Ein Hinweis unter den Einstellungen nennt die Herkunft. Ligen mit zwei Halbzeiten bekommen die Länge, FloorTag rechnet aber weiter mit drei Dritteln (Hinweis).
 
 ## Modi der Oberfläche

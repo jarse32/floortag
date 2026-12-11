@@ -10,7 +10,58 @@ Noch nicht umgesetzt. Idee: Während des Spiels werden auf dem Handy Ereignisse 
 - **Live-Ebene pro Spiel, nicht pro Video.** Beim Tippen ist das Video noch unbekannt. Die Rohdaten bleiben erhalten, dieselbe Erfassung lässt sich auf mehrere Videos anwenden (Livestream, geschnittenes VOD, zweite Kamera).
 - **Grundsatz des Tag-Standards gilt auch live:** jede Szene einmal, aus Sicht des handelnden Teams. Ein Save wird nicht getippt, er ist ein Schuss „aufs Tor“ des Gegners (Gegenperspektive entsteht im Export).
 
+## Freischaltung für Beta-Tester
+
+- Die Live-Erfassung gibt es zuerst nur für freigeschaltete Accounts. Bisher kennt das Backend nur Rollen im Team (`trainer`, `member`), keine Rechte am Account.
+- Vorschlag: Tabelle `user_features` (Account, Funktion wie `live`, Datum; neue Migration), Verwaltung durch den Betreiber per SSH wie bei der Community (`php lib/user-admin.php grant <Adresse> live | revoke … | list`). `api/auth.php` liefert die freigeschalteten Funktionen mit (`features: ['live']`), die Oberfläche zeigt Einstieg und Live-Seite nur dann.
+- Alternative: Freischaltung je Team, dann bekommen alle Mitglieder eines Beta-Teams die Funktion. Bequemer für Vereine, aber weniger genau. Beides lässt sich kombinieren (Account oder eines seiner Teams).
+- **Ehrlich bleiben:** Der Code ist öffentlich und läuft im Browser, eine Sperre nur in der Oberfläche lässt sich umgehen. Das ist für eine Beta in Ordnung (Funktionsschalter, kein Schutz). Was am Server liegt (Abgleich der Live-Ebene mit dem Account), prüft der Server selbst.
+- Ohne Account gibt es die Live-Erfassung in der Beta nicht. Das passt, weil der Abgleich über den Account ohnehin der sichere Weg ist (iOS-Falle, siehe unten).
+
+## Relive: im Video tippen wie live
+
+- Gleiche Oberfläche wie live, aber neben dem laufenden YouTube-Video (Modus Analyse, z. B. „Wie live erfassen“). Video groß, darunter bzw. daneben die großen Knöpfe, nichts zum Nachtragen.
+- Einfacher als live: Die Tags bekommen gleich die **Videozeit**, ein Abgleich entfällt. Tempo und Pause sind egal, gespeichert wird direkt in der Tag-Ebene.
+- Nutzen: schnelles Erfassen in einem Durchgang statt Szene für Szene, Üben für Erfasser vor dem ersten echten Einsatz, und Beta-Tester können die Live-Oberfläche ohne laufendes Spiel ausprobieren.
+- Reihenfolge: Relive zuerst bauen. Die Oberfläche ist dieselbe, ohne die Schwierigkeiten mit Uhrzeit, Offline-Betrieb und Abgleich. Live kommt dann als zweiter Zeitgeber dazu.
+- Optional „Uhr ausblenden“: Videozeit und Spielstand des Streams verdecken, damit sich Relive wie live anfühlt. Nur für Übungszwecke, eher später.
+
+## Schüsse aus dem Saisonmanager (Stand 11.12.2026)
+
+Geprüft am 11.12.2026 an Spiel 58845 (1. FBL Herren) im Browser und im Quellcode des Saisonmanagers (öffentlich, `floorballdeutschland/saisonmanager-api`, Stand v2.13.1).
+
+### Der Saisonmanager macht im Tablet-Modus schon fast das, was wir planen
+
+- Im **Tablet-Modus** tippt das Sekretariat jeden Schuss an (Tabelle `game_shots`, Uhrzeit `tapped_at`), dazu „vorgemerkte Szenen“ (`kind: 'mark'`) und Pfostentreffer (`result: 'post'`). Tore werden mit ihrem Schuss verknüpft.
+- Die Videozeit rechnet er **über die Uhrzeit**, genau wie unser Plan (`app/services/stream_timeline.rb`): `Videozeit = tapped_at − Streamstart + Versatz`. Der Streamstart ist `actualStartTime` von YouTube, gespeichert von einem eigenen Stream-Wächter. Der Versatz (Bild läuft der Halle 10–30 s hinterher) wird pro Übertragung **kalibriert**: Jemand stoppt das Video an der richtigen Stelle einer Szene, daraus ergibt sich `offset_seconds`. Ohne Kalibrierung gilt 0.
+- Spiele ohne Tablet haben nur `added_at` der Ereignisse, das liegt 1,5 bis über 3 Minuten hinter dem Tor und taugt laut Saisonmanager nicht für Szenen. Deshalb gibt es Highlights nur für Tablet-Spiele.
+- `tablet_capture` (Bool) und `tablet_shots_complete` (Bool oder `null`) stehen in `games/{id}.json`. In der 2. FBL war die Tablet-Erfassung in keinem gespeicherten Spiel an, in der 1. FBL teils (58845, 58879).
+
+### Zwei Endpunkte
+
+- **`games/{id}/highlights.json`** (öffentlich mit API-Key, kein Zusatzpaket nötig, 404 ohne Tablet): `video_id`, `calibrated` und Szenen mit `kind` (`goal`, `mark`, `post`), `start`/`end` in Videosekunden (20 s), Team, Abschnitt, Spielzeit, Stand, Schütze und Vorlage. Das Antippen liegt kalibriert 12 s nach `start`, unkalibriert 15 s danach. **Das ist ein fertiger Sync-Vorschlag für alle Tore** (und für Pfostentreffer und vorgemerkte Szenen als Tags).
+- **`games/{id}/detailed_stats.json`** (braucht am API-Key das **Zusatzpaket `detailed_stats`**, wird laut Quellcode „individuell vereinbart und von Hand gesetzt“): `complete`, je Team und Drittel Summen (Schüsse, aufs Tor, daneben, geblockt, Pfosten, nach Spielstärke), Torhüter mit Saves und Fangquote, Spieler mit Schüssen, Freischläge mit Position und **jeder einzelne Schuss**: `team`, `period`, `result` (`goal`, `saved`, `missed`, `blocked`, `post`), `x`/`y` (0–1), `shooter`, `event_id` (bei Toren), `situation`, `strength`, `empty_net`, `extra_attacker`, `from_free_hit`, `from_penalty_shot`, `game_time`. Spiel 58845: 79 Schüsse.
+- **Lücke:** Die Schüsse tragen weder `tapped_at` noch eine Videozeit, und `game_time` war in 58845 bei allen leer. Die Reihenfolge entspricht aber dem Antippen (sortiert nach `tapped_at`). Ins Video setzen lassen sich also nur Tore (über `highlights`), die übrigen Schüsse nur der Reihe nach.
+- **Stand unseres Keys (geprüft 11.12.2026, Spiel 58845):** `highlights.json` liefert HTTP 200 (18 Szenen), `detailed_stats.json` HTTP 403 „Diese Daten sind für diesen API-Schlüssel nicht freigeschaltet.“ Das Zusatzpaket fehlt also, auch für den übergangsweise genutzten Dashboard-Key.
+- Die Website selbst holt beides über eine anonyme Sitzung. FloorTag darf das nicht nachahmen, sondern geht über den eigenen Key und den Proxy.
+
+### Was daraus folgt
+
+1. **Zusatzpaket `detailed_stats` für den FloorTag-Key beantragen** (zusammen mit dem eigenen Key, siehe Saisonmanager-API in der CLAUDE.md). Dabei anfragen, ob `detailed_stats` je Schuss die Videosekunde (wie bei `highlights`) oder `tapped_at` mitliefern kann. Das rechnet der Saisonmanager für Pfosten und Marken schon, für alle Schüsse wäre es dieselbe Rechnung. Möglich als Issue im öffentlichen Repo.
+2. **Highlights als Sync-Vorschlag** (geht sofort, ohne Zusatzpaket): In Tablet-Spielen Torpositionen aus `highlights.json` vorschlagen (Antippen = `start` + 12 bzw. 15 s, minus wenige Sekunden bis zum Tor), nur wenn `video_id` zum geladenen Video passt. Unkalibriert mit Hinweis „ungefähr“. Proxy braucht dafür eine eigene, gecachte Abfrage.
+3. **Schüsse aus dem Saisonmanager übernehmen:** Liefert der Saisonmanager Videozeiten je Schuss, werden die Schüsse direkt Tags (Code `shot`, Ergebnis `saved` → `on`, `missed` → `off`, `blocked`, `goal`; Pfosten als `off` mit Merkmal Pfosten; Position umrechnen auf `loc`). Ohne Videozeiten: **Relive mit Reihenfolge**. Man tippt im Video nur „Schuss“ pro Team, FloorTag ordnet der Reihe nach den nächsten Saisonmanager-Schuss dieses Teams zu und übernimmt Ergebnis, Schütze und Position; zwischen zwei Toren ist die Zahl der Schüsse bekannt, Abweichungen meldet die Ansicht.
+4. **Abgrenzung:** In Tablet-Spielen ist das Live-Tippen von Schüssen in FloorTag doppelte Arbeit. Dort bleiben für die FloorTag-Live-Erfassung Bullys, Ballgewinne, Konter und „Szene merken“. Der eigentliche Platz der FloorTag-Live-Erfassung sind Spiele **ohne** Tablet: 2. FBL, Regionalligen, Jugend, Damen.
+5. **Datenmodell angleichen:** Ergebnisse, Marken und Pfosten so benennen, dass sie sich 1:1 auf den Saisonmanager abbilden lassen (`mark` wie dort). Dann lassen sich beide Quellen zusammenführen.
+6. **Abgleich unserer Live-Tags in Tablet-Spielen:** Die Torszenen aus `highlights.json` liefern Videozeiten, unsere live getippten Tore die Uhrzeit. Daraus ergibt sich der Versatz ohne eigenen Anker.
+7. Statistik: `tablet_shots_complete` bzw. `complete` gilt wie der eigene Haken „Schüsse vollständig“; Vergleich „Saisonmanager: 52 Schüsse, getaggt: 48“.
+
+### Synct der Saisonmanager das Video schon automatisch?
+
+Für Tablet-Spiele **ja, für Tore, Pfosten und vorgemerkte Szenen**: über die Uhrzeit des Antippens und den Streamstart, auf wenige Sekunden genau nach der Kalibrierung. Für die übrigen Schüsse rechnet er nichts öffentlich aus. Für Spiele ohne Tablet nein.
+
 ## Erste Version (MVP)
+
+Reihenfolge: zuerst die gemeinsame Oberfläche als Relive im Video (siehe oben), dann die Live-Seite mit Uhrzeit. Beides nur für freigeschaltete Accounts.
 
 ### Seite `live.html`
 
