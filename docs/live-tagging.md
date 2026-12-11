@@ -47,7 +47,7 @@ Geprüft am 11.12.2026 an Spiel 58845 (1. FBL Herren) im Browser und im Quellcod
 
 ### Was daraus folgt
 
-1. **Zusatzpaket `detailed_stats` für den FloorTag-Key beantragen** (zusammen mit dem eigenen Key, siehe Saisonmanager-API in der CLAUDE.md). Dabei anfragen, ob `detailed_stats` je Schuss die Videosekunde (wie bei `highlights`) oder `tapped_at` mitliefern kann. Das rechnet der Saisonmanager für Pfosten und Marken schon, für alle Schüsse wäre es dieselbe Rechnung. Möglich als Issue im öffentlichen Repo.
+1. **Zusatzpaket `detailed_stats` für den FloorTag-Key beantragen** (zusammen mit dem eigenen Key, siehe Saisonmanager-API in der CLAUDE.md). Dabei anfragen, ob `detailed_stats` je Schuss die Videosekunde (wie bei `highlights`) und vor allem `tapped_at` mitliefern kann; `tapped_at` hilft auch bei Vereinsstreams, die der Saisonmanager nicht kennt (siehe Bestandsaufnahme unten). Das rechnet der Saisonmanager für Pfosten und Marken schon, für alle Schüsse wäre es dieselbe Rechnung. Möglich als Issue im öffentlichen Repo.
 2. **Highlights als Sync-Vorschlag** (gebaut 11.12.2026, siehe „Torszenen aus dem Saisonmanager“ in der CLAUDE.md): In Tablet-Spielen Torpositionen aus `highlights.json` vorschlagen (Antippen = `start` + 12 bzw. 15 s, minus wenige Sekunden bis zum Tor), nur wenn `video_id` zum geladenen Video passt. Unkalibriert mit Hinweis „ungefähr“. Proxy braucht dafür eine eigene, gecachte Abfrage.
 3. **Schüsse aus dem Saisonmanager übernehmen:** Liefert der Saisonmanager Videozeiten je Schuss, werden die Schüsse direkt Tags (Code `shot`, Ergebnis `saved` → `on`, `missed` → `off`, `blocked`, `goal`; Pfosten als `off` mit Merkmal Pfosten; Position umrechnen auf `loc`). Ohne Videozeiten: **Relive mit Reihenfolge**. Man tippt im Video nur „Schuss“ pro Team, FloorTag ordnet der Reihe nach den nächsten Saisonmanager-Schuss dieses Teams zu und übernimmt Ergebnis, Schütze und Position; zwischen zwei Toren ist die Zahl der Schüsse bekannt, Abweichungen meldet die Ansicht.
 4. **Abgrenzung:** In Tablet-Spielen ist das Live-Tippen von Schüssen in FloorTag doppelte Arbeit. Dort bleiben für die FloorTag-Live-Erfassung Bullys, Ballgewinne, Konter und „Szene merken“. Der eigentliche Platz der FloorTag-Live-Erfassung sind Spiele **ohne** Tablet: 2. FBL, Regionalligen, Jugend, Damen.
@@ -58,6 +58,30 @@ Geprüft am 11.12.2026 an Spiel 58845 (1. FBL Herren) im Browser und im Quellcod
 ### Synct der Saisonmanager das Video schon automatisch?
 
 Für Tablet-Spiele **ja, für Tore, Pfosten und vorgemerkte Szenen**: über die Uhrzeit des Antippens und den Streamstart, auf wenige Sekunden genau nach der Kalibrierung. Für die übrigen Schüsse rechnet er nichts öffentlich aus. Für Spiele ohne Tablet nein.
+
+**Einschränkung:** Nur für Übertragungen, die der Saisonmanager selbst kennt. Das sind die Livestreams über den YouTube-Kanal des Verbands, angelegt im Streaming-Bereich des Saisonmanagers (`StreamBroadcast`, gepflegt vom Stream-Wächter, `app/services/stream_watchdog.rb`). Nur für sie speichert er den Streamstart (`actualStartTime`) und die Länge der Aufzeichnung. Ein Link am Spiel auf einen Vereinskanal, Twitch o. Ä. reicht nicht: Dann liefert `highlights.json` `video_id: null` und keine Szenen, obwohl die Schüsse samt `tapped_at` intern vorliegen.
+
+## Spiele mit Tablet-Erfassung (Bestandsaufnahme 11.12.2026)
+
+Geprüft über den lokalen Proxy: alle 223 gespielten Spiele der Ligen von Floorball Deutschland der Saison (1. FBL Herren und Damen, 2. FBL Nord/West und Süd/Ost, FD-Pokal Herren und Damen; die Trophys hatten noch keine Spiele). **18 Spiele** mit Tablet, bei allen sind die Schüsse vollständig, **12** mit Torszenen, davon **4** kalibriert.
+
+| Liga | gespielt | Tablet | mit Torszenen | kalibriert |
+|---|---|---|---|---|
+| 1. FBL Herren | 77 | 7 | 6 | 3 |
+| 1. FBL Damen | 28 | 4 | 4 | 1 |
+| 2. FBL Herren Süd/Ost | 24 | 3 | 2 | 0 |
+| 2. FBL Herren Nord/West | 46 | 1 | 0 | 0 |
+| FD-Pokal Herren | 46 | 1 | 0 | 0 |
+| FD-Pokal Damen | 2 | 2 | 0 | 0 |
+
+- **Mit Torszenen, kalibriert:** 58845 (Berlin Rockets – Blau-Weiß 96 Schenefeld, 18 Szenen), 58874 (DJK Holzbüttgen – Floor Fighters Chemnitz, 16), 58763 (Floorball BB United – Dümptener Füchse, Damen, 11), 58856 (Berlin Rockets – Floor Fighters Chemnitz, 7).
+- **Mit Torszenen, nicht kalibriert:** 58849, 58868, 58879 (Heimspiele UHC Sparkasse Weißenfels, Herren), 58765, 58773 (Weißenfels, Damen), 58772 (Floorball BB United – MFBC Leipzig, Damen), 58962, 58975 (ESV Ingolstadt Schanzer Ducks). Gute Kandidaten, um `TAP_LAG` und `STREAM_LAG` nachzumessen: 58868 und 58879.
+- **Tablet, Video bekannt, aber keine Szenen:** 58869 (DJK Holzbüttgen – Unihockey Igels Dresden), kalibriert; vermutlich Tore nicht mit Schüssen verknüpft.
+- **Tablet, Link am Spiel, aber keine Verbandsübertragung:** 58697 (TSV Tollwut Ebersgöns – ETV Piranhhas Hamburg II, 2. FBL Nord/West, YouTube-Livestream), 59663 und 63473 (Weißenfels im Pokal, YouTube), 58971 (USV Halle Saalebiber – FC Rennsteig Avalanche, Twitch).
+- **Tablet ohne Link:** 59662 (Berlin Rockets – Blau-Weiß 96 Schenefeld, Pokal Damen).
+- Das Tablet hängt am **Heimverein**: alle Tablet-Spiele sind Heimspiele von Weißenfels, Berlin Rockets, Holzbüttgen, BB United, Ingolstadt, Ebersgöns oder Halle.
+
+**Folgerung:** Die Spiele mit Vereinsstream sind genau die Lücke, die FloorTag füllen kann. Liefert `detailed_stats` je Schuss `tapped_at`, rechnet FloorTag die Videozeit selbst: Streamstart über die YouTube Data API (`liveStreamingDetails.actualStartTime`, Key nur im Proxy) oder ohne API über einen Anker von Hand (ein gesetztes Tor ergibt den Versatz, wie bei den Live-Tags). Das ist das stärkste Argument für die Anfrage beim Saisonmanager (Punkt 1 oben).
 
 ## Erste Version (MVP)
 
